@@ -22,6 +22,7 @@ import {
   syncConversationUpdate,
 } from "./lib/aggregates";
 import { upsertLead } from "./lib/leads";
+import { defaultWidgetSettings } from "./lib/widgetDefaults";
 
 const citationValidator = v.object({
   title: v.string(),
@@ -79,33 +80,34 @@ export const getPublicWidgetConfig = query({
       ? await ctx.storage.getUrl(config.logoStorageId)
       : null;
 
+    const defaults = defaultWidgetSettings(workspace.name);
+    const settings = config
+      ? {
+          primaryColor: config.primaryColor,
+          backgroundColor: config.backgroundColor,
+          textColor: config.textColor,
+          borderRadius: config.borderRadius,
+          marginBottom: config.marginBottom,
+          marginSide: config.marginSide,
+          position: config.position,
+          title: config.title,
+          subtitle: config.subtitle,
+          soundEnabled: config.soundEnabled,
+          proactiveEnabled: config.proactiveEnabled,
+          proactiveDelaySeconds: config.proactiveDelaySeconds,
+          proactiveMessage: config.proactiveMessage,
+          leadGateEnabled: config.leadGateEnabled,
+          leadGateFields: config.leadGateFields,
+          faqs: config.faqs,
+          hideBranding: config.hideBranding,
+        }
+      : defaults;
+
     return {
       workspaceId: workspace._id,
       workspaceName: workspace.name,
-      primaryColor: config?.primaryColor ?? "#14532d",
-      backgroundColor: config?.backgroundColor ?? "#ffffff",
-      textColor: config?.textColor ?? "#111827",
-      borderRadius: config?.borderRadius ?? 16,
-      marginBottom: config?.marginBottom ?? 20,
-      marginSide: config?.marginSide ?? 20,
-      position: config?.position ?? "bottom-right",
-      title: config?.title ?? `${workspace.name} Support`,
-      subtitle: config?.subtitle ?? "Ask us anything or browse help articles.",
+      ...settings,
       logoUrl,
-      soundEnabled: config?.soundEnabled ?? true,
-      proactiveEnabled: config?.proactiveEnabled ?? false,
-      proactiveDelaySeconds: config?.proactiveDelaySeconds ?? 8,
-      proactiveMessage:
-        config?.proactiveMessage ??
-        "Need a hand? Ask our team or AI assistant.",
-      leadGateEnabled: config?.leadGateEnabled ?? false,
-      leadGateFields: config?.leadGateFields ?? {
-        name: true,
-        email: true,
-        phone: false,
-      },
-      faqs: config?.faqs ?? [],
-      hideBranding: config?.hideBranding ?? false,
     };
   },
 });
