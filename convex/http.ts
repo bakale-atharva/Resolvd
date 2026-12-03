@@ -2,6 +2,7 @@ import { httpRouter } from "convex/server";
 import { Webhook } from "svix";
 import { internal } from "./_generated/api";
 import { httpAction } from "./_generated/server";
+import { selectEntitledPlanSlug } from "./lib/plans";
 
 const http = httpRouter();
 
@@ -18,6 +19,20 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 
 function asString(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+const BILLING_SUBSCRIPTION_EVENTS = new Set([
+  "subscription.created",
+  "subscription.updated",
+  "subscription.active",
+  "subscription.pastDue",
+]);
+
+function jsonOk(body: Record<string, unknown>): Response {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
 }
 
 function normalizeWebhookRole(raw: unknown): "org:admin" | "org:member" {
@@ -109,6 +124,35 @@ http.route({
         imageUrl,
         role: normalizeWebhookRole(data.role),
       });
+    } else if (BILLING_SUBSCRIPTION_EVENTS.has(eventType)) {
+      const payer = asRecord(data.payer);
+      const clerkOrgId = asString(payer?.organization_id);
+
+      if (!clerkOrgId) {
+        // B2C (user) subscriptions don't map to a workspace; acknowledge them.
+        return jsonOk({ received: true, ignored: "no_organization_payer" });
+      }
+
+      const items = Array.isArray(data.items) ? data.items : [];
+      const planSlug = selectEntitledPlanSlug(
+        items.map((raw) => {
+          const item = asRecord(raw);
+          return {
+            status: asString(item?.status),
+            slug: asString(asRecord(item?.plan)?.slug),
+          };
+        }),
+      );
+
+      const updatedAt = typeof data.updated_at === "number" ? data.updated_at : Date.now();
+
+      await ctx.runMutation(internal.billing.syncSubscriptionFromWebhook, {
+        clerkOrgId,
+        subscriptionId: asString(data.id),
+        planSlug,
+        status: asString(data.status),
+        eventUpdatedAt: updatedAt,
+      });
     } else if (eventType === "organizationMembership.deleted") {
       const org = asRecord(data.organization);
       const publicUser = asRecord(data.public_user_data);
@@ -126,10 +170,7 @@ http.route({
       });
     }
 
-    return new Response(JSON.stringify({ received: true }), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    });
+    return jsonOk({ received: true });
   }),
 });
 

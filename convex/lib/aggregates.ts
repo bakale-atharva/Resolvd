@@ -1,7 +1,7 @@
 import { TableAggregate } from "@convex-dev/aggregate";
 import { components } from "../_generated/api";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 
 export const UNASSIGNED_KEY = "__unassigned__";
 
@@ -38,6 +38,58 @@ export const leadsByStatus = new TableAggregate<{
   namespace: (doc) => doc.workspaceId,
   sortKey: (doc) => [doc.status, doc.createdAt],
 });
+
+/** Per-workspace article count, used for the KB items plan quota. */
+export const articlesByWorkspace = new TableAggregate<{
+  Namespace: Id<"workspaces">;
+  Key: number;
+  DataModel: DataModel;
+  TableName: "articles";
+}>(components.articlesByWorkspace, {
+  namespace: (doc) => doc.workspaceId,
+  sortKey: (doc) => doc.createdAt,
+});
+
+/** Per-workspace KB source count by type (`document` counts toward quota). */
+export const kbSourcesByType = new TableAggregate<{
+  Namespace: Id<"workspaces">;
+  Key: ["document" | "website", number];
+  DataModel: DataModel;
+  TableName: "kbSources";
+}>(components.kbSourcesByType, {
+  namespace: (doc) => doc.workspaceId,
+  sortKey: (doc) => [doc.type, doc.createdAt],
+});
+
+export async function countKbItems(
+  ctx: QueryCtx,
+  workspaceId: Id<"workspaces">,
+): Promise<number> {
+  const [articles, documents] = await Promise.all([
+    articlesByWorkspace.count(ctx, { namespace: workspaceId }),
+    kbSourcesByType.count(ctx, {
+      namespace: workspaceId,
+      bounds: { prefix: ["document"] },
+    }),
+  ]);
+  return articles + documents;
+}
+
+export async function syncArticleInsert(ctx: MutationCtx, doc: Doc<"articles">) {
+  await articlesByWorkspace.insertIfDoesNotExist(ctx, doc);
+}
+
+export async function syncArticleDelete(ctx: MutationCtx, doc: Doc<"articles">) {
+  await articlesByWorkspace.deleteIfExists(ctx, doc);
+}
+
+export async function syncKbSourceInsert(ctx: MutationCtx, doc: Doc<"kbSources">) {
+  await kbSourcesByType.insertIfDoesNotExist(ctx, doc);
+}
+
+export async function syncKbSourceDelete(ctx: MutationCtx, doc: Doc<"kbSources">) {
+  await kbSourcesByType.deleteIfExists(ctx, doc);
+}
 
 export async function syncConversationInsert(
   ctx: MutationCtx,

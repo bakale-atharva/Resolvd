@@ -3,6 +3,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { requireWorkspaceAdmin } from "./lib/auth";
+import { getPlan } from "./lib/plans";
 import {
   defaultWidgetSettings,
   WIDGET_LIMITS,
@@ -42,7 +43,7 @@ const widgetSettingsValidator = v.object({
 });
 
 function canHideBranding(workspace: Doc<"workspaces">): boolean {
-  return workspace.planTier === "pro" || workspace.planTier === "scale";
+  return getPlan(workspace).removeBranding;
 }
 
 function assertInRange(
