@@ -16,13 +16,17 @@ import type * as documents from "../documents.js";
 import type * as documentsNode from "../documentsNode.js";
 import type * as http from "../http.js";
 import type * as inbox from "../inbox.js";
+import type * as leads from "../leads.js";
 import type * as lib_aggregates from "../lib/aggregates.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_leads from "../lib/leads.js";
 import type * as lib_ssrf from "../lib/ssrf.js";
+import type * as lib_widgetDefaults from "../lib/widgetDefaults.js";
 import type * as memberships from "../memberships.js";
 import type * as presence from "../presence.js";
 import type * as rag from "../rag.js";
 import type * as widget from "../widget.js";
+import type * as widgetConfig from "../widgetConfig.js";
 import type * as workspaces from "../workspaces.js";
 
 import type {
@@ -40,13 +44,17 @@ declare const fullApi: ApiFromModules<{
   documentsNode: typeof documentsNode;
   http: typeof http;
   inbox: typeof inbox;
+  leads: typeof leads;
   "lib/aggregates": typeof lib_aggregates;
   "lib/auth": typeof lib_auth;
+  "lib/leads": typeof lib_leads;
   "lib/ssrf": typeof lib_ssrf;
+  "lib/widgetDefaults": typeof lib_widgetDefaults;
   memberships: typeof memberships;
   presence: typeof presence;
   rag: typeof rag;
   widget: typeof widget;
+  widgetConfig: typeof widgetConfig;
   workspaces: typeof workspaces;
 }>;
 

@@ -20,9 +20,9 @@ import {
 import {
   syncConversationInsert,
   syncConversationUpdate,
-  syncLeadInsert,
-  syncLeadUpdate,
 } from "./lib/aggregates";
+import { upsertLead } from "./lib/leads";
+import { defaultWidgetSettings } from "./lib/widgetDefaults";
 
 const citationValidator = v.object({
   title: v.string(),
@@ -80,33 +80,34 @@ export const getPublicWidgetConfig = query({
       ? await ctx.storage.getUrl(config.logoStorageId)
       : null;
 
+    const defaults = defaultWidgetSettings(workspace.name);
+    const settings = config
+      ? {
+          primaryColor: config.primaryColor,
+          backgroundColor: config.backgroundColor,
+          textColor: config.textColor,
+          borderRadius: config.borderRadius,
+          marginBottom: config.marginBottom,
+          marginSide: config.marginSide,
+          position: config.position,
+          title: config.title,
+          subtitle: config.subtitle,
+          soundEnabled: config.soundEnabled,
+          proactiveEnabled: config.proactiveEnabled,
+          proactiveDelaySeconds: config.proactiveDelaySeconds,
+          proactiveMessage: config.proactiveMessage,
+          leadGateEnabled: config.leadGateEnabled,
+          leadGateFields: config.leadGateFields,
+          faqs: config.faqs,
+          hideBranding: config.hideBranding,
+        }
+      : defaults;
+
     return {
       workspaceId: workspace._id,
       workspaceName: workspace.name,
-      primaryColor: config?.primaryColor ?? "#14532d",
-      backgroundColor: config?.backgroundColor ?? "#ffffff",
-      textColor: config?.textColor ?? "#111827",
-      borderRadius: config?.borderRadius ?? 16,
-      marginBottom: config?.marginBottom ?? 20,
-      marginSide: config?.marginSide ?? 20,
-      position: config?.position ?? "bottom-right",
-      title: config?.title ?? `${workspace.name} Support`,
-      subtitle: config?.subtitle ?? "Ask us anything or browse help articles.",
+      ...settings,
       logoUrl,
-      soundEnabled: config?.soundEnabled ?? true,
-      proactiveEnabled: config?.proactiveEnabled ?? false,
-      proactiveDelaySeconds: config?.proactiveDelaySeconds ?? 8,
-      proactiveMessage:
-        config?.proactiveMessage ??
-        "Need a hand? Ask our team or AI assistant.",
-      leadGateEnabled: config?.leadGateEnabled ?? false,
-      leadGateFields: config?.leadGateFields ?? {
-        name: true,
-        email: true,
-        phone: false,
-      },
-      faqs: config?.faqs ?? [],
-      hideBranding: config?.hideBranding ?? false,
     };
   },
 });
@@ -159,7 +160,6 @@ export const startOrResumeVisitorSession = mutation({
       title: args.visitorName?.trim() || "Website Visitor",
     });
 
-    let leadId: Id<"leads"> | undefined;
     const trimmedName = args.visitorName?.trim();
     const trimmedEmail = args.visitorEmail?.trim();
     const trimmedPhone = args.visitorPhone?.trim();
@@ -178,28 +178,19 @@ export const startOrResumeVisitorSession = mutation({
       createdAt: now,
     });
 
-    if (trimmedName || trimmedEmail || trimmedPhone) {
-      leadId = await ctx.db.insert("leads", {
-        workspaceId: args.workspaceId,
-        conversationId,
-        ...(trimmedName ? { name: trimmedName } : {}),
-        ...(trimmedEmail ? { email: trimmedEmail } : {}),
-        ...(trimmedPhone ? { phone: trimmedPhone } : {}),
-        source: "widget_gate",
-        status: "new",
-        createdAt: now,
-        updatedAt: now,
-      });
-      await ctx.db.patch(conversationId, { leadId });
-      const leadDoc = await ctx.db.get(leadId);
-      if (leadDoc) {
-        await syncLeadInsert(ctx, leadDoc);
-      }
-    }
-
     const conversationDoc = await ctx.db.get(conversationId);
     if (conversationDoc) {
       await syncConversationInsert(ctx, conversationDoc);
+    }
+
+    if (trimmedName || trimmedEmail || trimmedPhone) {
+      // Linking `leadId` does not touch any conversation aggregate sort key.
+      await upsertLead(ctx, {
+        workspaceId: args.workspaceId,
+        conversationId,
+        source: "widget_gate",
+        contact: { name: trimmedName, email: trimmedEmail, phone: trimmedPhone },
+      });
     }
 
     return {
@@ -284,47 +275,18 @@ export const submitLeadCapture = mutation({
       throw new ConvexError("Please provide at least one contact field");
     }
 
-    const now = Date.now();
-
     await ctx.db.patch(conversation._id, {
       ...(name ? { visitorName: name } : {}),
       ...(email ? { visitorEmail: email } : {}),
       ...(phone ? { visitorPhone: phone } : {}),
     });
 
-    if (conversation.leadId) {
-      const oldLead = await ctx.db.get(conversation.leadId);
-      await ctx.db.patch(conversation.leadId, {
-        ...(name ? { name } : {}),
-        ...(email ? { email } : {}),
-        ...(phone ? { phone } : {}),
-        updatedAt: now,
-      });
-      const newLead = await ctx.db.get(conversation.leadId);
-      if (oldLead && newLead) {
-        await syncLeadUpdate(ctx, oldLead, newLead);
-      }
-      return conversation.leadId;
-    }
-
-    const leadId = await ctx.db.insert("leads", {
+    return await upsertLead(ctx, {
       workspaceId: args.workspaceId,
       conversationId: conversation._id,
-      ...(name ? { name } : {}),
-      ...(email ? { email } : {}),
-      ...(phone ? { phone } : {}),
       source: "widget_gate",
-      status: "new",
-      createdAt: now,
-      updatedAt: now,
+      contact: { name, email, phone },
     });
-
-    await ctx.db.patch(conversation._id, { leadId });
-    const leadDoc = await ctx.db.get(leadId);
-    if (leadDoc) {
-      await syncLeadInsert(ctx, leadDoc);
-    }
-    return leadId;
   },
 });
 

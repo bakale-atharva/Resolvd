@@ -12,6 +12,19 @@ export const roleValidator = v.union(
   v.literal("org:member"),
 );
 
+export const leadSourceValidator = v.union(
+  v.literal("widget_gate"),
+  v.literal("chat"),
+  v.literal("proactive"),
+  v.literal("manual"),
+);
+
+export const leadStatusValidator = v.union(
+  v.literal("new"),
+  v.literal("contacted"),
+  v.literal("closed"),
+);
+
 export default defineSchema({
   workspaces: defineTable({
     clerkOrgId: v.string(),
@@ -117,17 +130,11 @@ export default defineSchema({
     name: v.optional(v.string()),
     email: v.optional(v.string()),
     phone: v.optional(v.string()),
-    source: v.union(
-      v.literal("widget_gate"),
-      v.literal("chat"),
-      v.literal("proactive"),
-    ),
-    status: v.union(
-      v.literal("new"),
-      v.literal("contacted"),
-      v.literal("closed"),
-    ),
+    source: leadSourceValidator,
+    status: leadStatusValidator,
     notes: v.optional(v.string()),
+    // Lowercased "name email phone" blob powering full-text lead search.
+    searchText: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -139,7 +146,7 @@ export default defineSchema({
     ])
     .index("by_workspaceId_and_email", ["workspaceId", "email"])
     .searchIndex("search_leads", {
-      searchField: "email",
+      searchField: "searchText",
       filterFields: ["workspaceId", "status", "source"],
     }),
 

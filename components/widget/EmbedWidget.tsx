@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { BookOpen, Home, Loader2, MessageSquare, X } from "lucide-react";
 import {
   useCallback,
@@ -16,6 +17,9 @@ import { WidgetHelpView } from "./WidgetHelpView";
 import { WidgetHomeView } from "./WidgetHomeView";
 
 type WidgetTab = "home" | "chat" | "help";
+type PublicWidgetConfig = NonNullable<
+  FunctionReturnType<typeof api.widget.getPublicWidgetConfig>
+>;
 
 function getOrCreateVisitorSessionId(workspaceId: string): string {
   if (typeof window === "undefined") return "";
@@ -32,6 +36,16 @@ function getOrCreateVisitorSessionId(workspaceId: string): string {
   } catch {
     return `vis_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
   }
+}
+
+/**
+ * Preview mode (`?preview=1`) is used by the dashboard customizer: the widget
+ * renders unsaved draft settings posted from the parent dashboard and never
+ * creates a visitor session, so previews don't pollute the inbox.
+ */
+function isPreviewMode(): boolean {
+  if (typeof window === "undefined") return false;
+  return new URLSearchParams(window.location.search).get("preview") === "1";
 }
 
 const noopSubscribe = () => () => {};
@@ -65,7 +79,36 @@ export function EmbedWidget({ workspaceId }: { workspaceId: Id<"workspaces"> }) 
     hasLeadInfo: boolean;
   } | null>(null);
 
-  const config = useQuery(api.widget.getPublicWidgetConfig, { workspaceId });
+  const isPreview = useSyncExternalStore(noopSubscribe, isPreviewMode, () => false);
+  const [previewOverride, setPreviewOverride] =
+    useState<Partial<PublicWidgetConfig> | null>(null);
+
+  const savedConfig = useQuery(api.widget.getPublicWidgetConfig, { workspaceId });
+  const config =
+    savedConfig && isPreview && previewOverride
+      ? { ...savedConfig, ...previewOverride }
+      : savedConfig;
+
+  useEffect(() => {
+    if (!isPreview) return;
+    function handleMessage(event: MessageEvent) {
+      // Only the same-origin dashboard may drive the preview.
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as { type?: string; config?: unknown };
+      if (data?.type === "resolvd:preview-config" && data.config) {
+        setPreviewOverride(data.config as Partial<PublicWidgetConfig>);
+      } else if (data?.type === "resolvd:preview-tab") {
+        const tab = (data as { tab?: WidgetTab }).tab;
+        if (tab === "home" || tab === "chat" || tab === "help") setActiveTab(tab);
+      }
+    }
+    window.addEventListener("message", handleMessage);
+    window.parent?.postMessage(
+      { type: "resolvd:preview-ready" },
+      window.location.origin,
+    );
+    return () => window.removeEventListener("message", handleMessage);
+  }, [isPreview]);
   const articles = useQuery(
     api.widget.searchPublicArticles,
     config ? { workspaceId } : "skip",
@@ -83,7 +126,7 @@ export function EmbedWidget({ workspaceId }: { workspaceId: Id<"workspaces"> }) 
   const startOrResume = useMutation(api.widget.startOrResumeVisitorSession);
 
   useEffect(() => {
-    if (!config || typeof window === "undefined") return;
+    if (!config || typeof window === "undefined" || isPreviewMode()) return;
     window.parent?.postMessage(
       {
         type: "resolvd:config",
@@ -106,6 +149,8 @@ export function EmbedWidget({ workspaceId }: { workspaceId: Id<"workspaces"> }) 
 
   useEffect(() => {
     if (!config || !visitorSessionId || sessionState) return;
+    // Read the URL directly so a pre-hydration render can't start a session.
+    if (isPreviewMode()) return;
     let cancelled = false;
 
     void startOrResume({

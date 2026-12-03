@@ -1,0 +1,258 @@
+import { paginationOptsValidator } from "convex/server";
+import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
+import { leadsByStatus, syncLeadUpdate } from "./lib/aggregates";
+import { requireWorkspaceMember } from "./lib/auth";
+import { buildLeadSearchText, csvCell, upsertLead } from "./lib/leads";
+import { leadSourceValidator, leadStatusValidator } from "./schema";
+
+/** Max rows a single CSV export returns (search mode is capped lower by Convex). */
+export const MAX_EXPORT_ROWS = 5000;
+const MAX_SEARCH_EXPORT_ROWS = 1000;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const sortOrderValidator = v.union(v.literal("asc"), v.literal("desc"));
+
+const leadFilterArgs = {
+  status: v.optional(leadStatusValidator),
+  source: v.optional(leadSourceValidator),
+  search: v.optional(v.string()),
+};
+
+type LeadFilters = {
+  status?: Doc<"leads">["status"];
+  source?: Doc<"leads">["source"];
+  search?: string;
+};
+
+/**
+ * Builds the workspace-scoped lead query for the given filters. Uses the
+ * full-text index when a search term is present (relevance order), otherwise
+ * the `createdAt` indexes in the requested direction.
+ */
+function buildLeadsQuery(
+  ctx: QueryCtx,
+  workspaceId: Id<"workspaces">,
+  filters: LeadFilters,
+  order: "asc" | "desc",
+) {
+  const search = filters.search?.trim().toLowerCase();
+  if (search) {
+    return ctx.db.query("leads").withSearchIndex("search_leads", (q) => {
+      let sq = q.search("searchText", search).eq("workspaceId", workspaceId);
+      if (filters.status) sq = sq.eq("status", filters.status);
+      if (filters.source) sq = sq.eq("source", filters.source);
+      return sq;
+    });
+  }
+
+  const indexed = filters.status
+    ? ctx.db
+        .query("leads")
+        .withIndex("by_workspaceId_and_status_and_createdAt", (q) =>
+          q.eq("workspaceId", workspaceId).eq("status", filters.status!),
+        )
+        .order(order)
+    : ctx.db
+        .query("leads")
+        .withIndex("by_workspaceId_and_createdAt", (q) =>
+          q.eq("workspaceId", workspaceId),
+        )
+        .order(order);
+
+  return filters.source
+    ? indexed.filter((q) => q.eq(q.field("source"), filters.source!))
+    : indexed;
+}
+
+async function requireWorkspaceLead(
+  ctx: QueryCtx,
+  workspaceId: Id<"workspaces">,
+  leadId: Id<"leads">,
+): Promise<Doc<"leads">> {
+  const lead = await ctx.db.get(leadId);
+  if (!lead || lead.workspaceId !== workspaceId) {
+    throw new ConvexError("Lead not found");
+  }
+  return lead;
+}
+
+/** O(log n) pipeline counts per status for the active workspace. */
+export const getLeadCounts = query({
+  args: {},
+  handler: async (ctx) => {
+    const { workspace } = await requireWorkspaceMember(ctx);
+    const namespace = workspace._id;
+    const [total, newCount, contacted, closed] = await Promise.all([
+      leadsByStatus.count(ctx, { namespace }),
+      leadsByStatus.count(ctx, { namespace, bounds: { prefix: ["new"] } }),
+      leadsByStatus.count(ctx, { namespace, bounds: { prefix: ["contacted"] } }),
+      leadsByStatus.count(ctx, { namespace, bounds: { prefix: ["closed"] } }),
+    ]);
+    return { total, new: newCount, contacted, closed };
+  },
+});
+
+/**
+ * Paginated lead list for the active workspace with optional status, source,
+ * and free-text search filters. Sorted by `createdAt` (`desc` by default)
+ * unless a search term is given, in which case results are relevance-ordered.
+ */
+export const listLeads = query({
+  args: {
+    ...leadFilterArgs,
+    order: v.optional(sortOrderValidator),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, args) => {
+    const { workspace } = await requireWorkspaceMember(ctx);
+    return await buildLeadsQuery(
+      ctx,
+      workspace._id,
+      args,
+      args.order ?? "desc",
+    ).paginate(args.paginationOpts);
+  },
+});
+
+/**
+ * Manually creates a lead from the dashboard, or updates the existing lead
+ * with the same email in this workspace.
+ */
+export const createOrUpdateLead = mutation({
+  args: {
+    name: v.optional(v.string()),
+    email: v.optional(v.string()),
+    phone: v.optional(v.string()),
+    notes: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const { workspace } = await requireWorkspaceMember(ctx);
+
+    const name = args.name?.trim();
+    const email = args.email?.trim();
+    const phone = args.phone?.trim();
+    if (!name && !email && !phone) {
+      throw new ConvexError("Please provide at least one contact field");
+    }
+    if (email && !EMAIL_PATTERN.test(email)) {
+      throw new ConvexError("Please provide a valid email address");
+    }
+    if ((name?.length ?? 0) > 200 || (email?.length ?? 0) > 320 || (phone?.length ?? 0) > 50) {
+      throw new ConvexError("Contact field is too long");
+    }
+    const notes = args.notes?.trim();
+    if (notes && notes.length > 5000) {
+      throw new ConvexError("Notes must be 5000 characters or fewer");
+    }
+
+    return await upsertLead(ctx, {
+      workspaceId: workspace._id,
+      source: "manual",
+      contact: { name, email, phone },
+      ...(notes ? { notes } : {}),
+    });
+  },
+});
+
+/** Moves a lead through the `new` -> `contacted` -> `closed` pipeline. */
+export const updateLeadStatus = mutation({
+  args: {
+    leadId: v.id("leads"),
+    status: leadStatusValidator,
+  },
+  handler: async (ctx, args) => {
+    const { workspace } = await requireWorkspaceMember(ctx);
+    const lead = await requireWorkspaceLead(ctx, workspace._id, args.leadId);
+    if (lead.status === args.status) return null;
+
+    await ctx.db.patch(lead._id, { status: args.status, updatedAt: Date.now() });
+    const updated = await ctx.db.get(lead._id);
+    if (updated) {
+      await syncLeadUpdate(ctx, lead, updated);
+    }
+    return null;
+  },
+});
+
+const CSV_HEADER = [
+  "Name",
+  "Email",
+  "Phone",
+  "Status",
+  "Source",
+  "Notes",
+  "Created At",
+  "Updated At",
+  "Lead ID",
+  "Conversation ID",
+];
+
+/**
+ * Exports the workspace's leads (respecting the current filters) as a CSV
+ * string. Bounded to `MAX_EXPORT_ROWS`; `truncated` signals the cap was hit.
+ */
+export const exportLeadsCsv = query({
+  args: leadFilterArgs,
+  handler: async (ctx, args) => {
+    const { workspace } = await requireWorkspaceMember(ctx);
+    const limit = args.search?.trim() ? MAX_SEARCH_EXPORT_ROWS : MAX_EXPORT_ROWS;
+    const rows = await buildLeadsQuery(ctx, workspace._id, args, "desc").take(
+      limit + 1,
+    );
+    const truncated = rows.length > limit;
+    const leads = truncated ? rows.slice(0, limit) : rows;
+
+    const lines = [CSV_HEADER.join(",")];
+    for (const lead of leads) {
+      lines.push(
+        [
+          csvCell(lead.name),
+          csvCell(lead.email),
+          csvCell(lead.phone),
+          csvCell(lead.status),
+          csvCell(lead.source),
+          csvCell(lead.notes),
+          csvCell(new Date(lead.createdAt).toISOString()),
+          csvCell(new Date(lead.updatedAt).toISOString()),
+          csvCell(lead._id),
+          csvCell(lead.conversationId),
+        ].join(","),
+      );
+    }
+
+    return {
+      csv: lines.join("\r\n"),
+      rowCount: leads.length,
+      truncated,
+    };
+  },
+});
+
+/**
+ * One-off backfill populating `searchText` on leads created before search was
+ * introduced. Processes a batch per run and reschedules itself until done.
+ * Run with: `npx convex run leads:backfillLeadSearchText`.
+ */
+export const backfillLeadSearchText = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, args) => {
+    const page = await ctx.db
+      .query("leads")
+      .paginate({ numItems: 200, cursor: args.cursor ?? null });
+    for (const lead of page.page) {
+      if (lead.searchText === undefined) {
+        await ctx.db.patch(lead._id, { searchText: buildLeadSearchText(lead) });
+      }
+    }
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.leads.backfillLeadSearchText, {
+        cursor: page.continueCursor,
+      });
+    }
+    return null;
+  },
+});

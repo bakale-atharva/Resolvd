@@ -2,7 +2,8 @@
 
 import { useUser } from "@clerk/nextjs";
 import { usePaginatedQuery, useQuery } from "convex/react";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import {
   InboxConversationList,
   type InboxFilter,
@@ -14,13 +15,28 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
 
 export default function InboxPage() {
+  // useSearchParams requires a Suspense boundary for static rendering.
+  return (
+    <Suspense fallback={null}>
+      <InboxPageContent />
+    </Suspense>
+  );
+}
+
+function InboxPageContent() {
   const { user } = useUser();
+  const searchParams = useSearchParams();
+  const linkedConversationId = searchParams.get("conversation") as
+    | Id<"conversations">
+    | null;
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [statusFilter, setStatusFilter] = useState<InboxStatusFilter>("all");
   const [selectedId, setSelectedId] = useState<Id<"conversations"> | null>(
-    null,
+    linkedConversationId,
   );
-  const [mobileShowThread, setMobileShowThread] = useState(false);
+  const [mobileShowThread, setMobileShowThread] = useState(
+    Boolean(linkedConversationId),
+  );
 
   const counts = useQuery(api.inbox.getInboxCounts);
   const { results, status, loadMore } = usePaginatedQuery(

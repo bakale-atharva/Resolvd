@@ -7,6 +7,7 @@ import {
   requireWorkspaceAdmin,
   requireWorkspaceMember,
 } from "./lib/auth";
+import { defaultWidgetSettings } from "./lib/widgetDefaults";
 
 const DEFAULT_AI_MODEL = "openrouter/free";
 
@@ -22,27 +23,7 @@ async function insertDefaultWidgetConfig(
 ) {
   await ctx.db.insert("widgetConfigs", {
     workspaceId,
-    primaryColor: "#14532d",
-    backgroundColor: "#ffffff",
-    textColor: "#111827",
-    borderRadius: 16,
-    marginBottom: 20,
-    marginSide: 20,
-    position: "bottom-right",
-    title: `${workspaceName} Support`,
-    subtitle: "Ask us anything or browse help articles.",
-    soundEnabled: true,
-    proactiveEnabled: false,
-    proactiveDelaySeconds: 8,
-    proactiveMessage: "Need a hand? Ask our team or AI assistant.",
-    leadGateEnabled: false,
-    leadGateFields: {
-      name: true,
-      email: true,
-      phone: false,
-    },
-    faqs: [],
-    hideBranding: false,
+    ...defaultWidgetSettings(workspaceName),
     updatedAt: now,
   });
 }
