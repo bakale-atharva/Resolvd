@@ -282,3 +282,25 @@ export const upsertWorkspaceFromWebhook = internalMutation({
     return workspaceId;
   },
 });
+
+/**
+ * One-off cleanup: resets any workspace still pointing at a paid model to the
+ * free router. Run with `npx convex run workspaces:resetPaidModels`.
+ */
+export const resetPaidModels = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const workspaces = await ctx.db.query("workspaces").take(1000);
+    let reset = 0;
+    for (const workspace of workspaces) {
+      if (!isFreeOpenRouterModel(workspace.aiModel)) {
+        await ctx.db.patch(workspace._id, {
+          aiModel: DEFAULT_AI_MODEL,
+          updatedAt: Date.now(),
+        });
+        reset++;
+      }
+    }
+    return { reset };
+  },
+});

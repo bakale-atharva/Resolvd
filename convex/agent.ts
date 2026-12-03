@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import { components, internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
 import { rag, workspaceNamespace, type RagSourceType } from "./rag";
+import { isFreeOpenRouterModel } from "./workspaces";
 
 const openrouter = createOpenRouter({
   apiKey: process.env.OPENROUTER_API_KEY ?? "",
@@ -17,10 +18,23 @@ export interface SupportCitation {
   slug?: string;
 }
 
+const FREE_MODEL_ROUTER = "openrouter/free";
+
+/**
+ * Hard guarantee that only free OpenRouter models are ever called, regardless
+ * of what is stored on the workspace. Paid ids are never used, not even as a
+ * fallback: anything that isn't `openrouter/free` or `*:free` becomes the
+ * free router.
+ */
+export function resolveFreeModel(modelId: string | undefined): string {
+  const trimmed = modelId?.trim();
+  return trimmed && isFreeOpenRouterModel(trimmed) ? trimmed : FREE_MODEL_ROUTER;
+}
+
 export function createSupportAgent(modelId: string, instructions?: string) {
   return new Agent(components.agent, {
     name: "Resolvd Support",
-    languageModel: openrouter.chat(modelId || "openrouter/free"),
+    languageModel: openrouter.chat(resolveFreeModel(modelId)),
     instructions:
       instructions ??
       "You are Resolvd Support, a helpful, concise, and accurate customer support assistant.",
@@ -135,6 +149,9 @@ export const generateSupportReply = internalAction({
       {
         promptMessageId: args.promptMessageId,
         system,
+        // Keep support replies short and avoid reserving the model's full
+        // output window.
+        maxOutputTokens: 1024,
       },
       {
         saveStreamDeltas: {
