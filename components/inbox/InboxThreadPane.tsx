@@ -560,7 +560,13 @@ export function InboxThreadPane({
             }}
             onBlur={() => notifyAgentTyping("")}
             onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+              // Enter sends; Shift+Enter inserts a newline. Skip while an IME
+              // composition is active so confirming a candidate doesn't send.
+              if (
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing
+              ) {
                 e.preventDefault();
                 void handleSend();
               }
@@ -586,9 +592,13 @@ export function InboxThreadPane({
           Sending a reply automatically switches this conversation to Human
           mode · Press{" "}
           <kbd className="rounded border border-border bg-muted px-1 py-0.5 font-mono text-[10px]">
-            ⌘Enter
+            Enter
           </kbd>{" "}
-          to send
+          to send,{" "}
+          <kbd className="rounded border border-border bg-muted px-1 py-0.5 font-mono text-[10px]">
+            Shift+Enter
+          </kbd>{" "}
+          for a new line
         </p>
       </div>
     </section>

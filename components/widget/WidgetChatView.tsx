@@ -608,7 +608,11 @@ export function WidgetChatView({
             }}
             onBlur={() => notifyVisitorTyping("")}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              if (
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing
+              ) {
                 e.preventDefault();
                 void handleSend();
               }
