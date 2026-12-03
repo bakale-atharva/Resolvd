@@ -132,6 +132,10 @@ function AgentThreadBubble({
       <div className="max-w-[78%] rounded-2xl rounded-tr-sm border border-primary/20 bg-primary/8 px-4 py-2.5 text-sm leading-relaxed text-foreground">
         {displayText ? (
           <MarkdownPreview content={displayText} />
+        ) : message.status === "failed" ? (
+          <span className="text-xs text-destructive">
+            AI reply failed. Take over to respond manually.
+          </span>
         ) : (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />

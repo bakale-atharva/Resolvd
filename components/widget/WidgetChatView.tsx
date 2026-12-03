@@ -116,6 +116,11 @@ function AssistantMessageBubble({
       <div className="max-w-[88%] rounded-2xl rounded-tl-sm border border-black/8 bg-white px-3.5 py-2.5 text-xs leading-relaxed text-neutral-800 shadow-xs">
         {displayText ? (
           <MarkdownPreview content={displayText} />
+        ) : message.status === "failed" ? (
+          <span className="text-neutral-500">
+            Sorry, I couldn&apos;t reply just now. A teammate will follow up
+            shortly.
+          </span>
         ) : (
           <span className="inline-flex items-center gap-1.5 text-neutral-400">
             <Loader2 className="h-3 w-3 animate-spin" />

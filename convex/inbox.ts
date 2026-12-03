@@ -420,6 +420,10 @@ export const sendAgentReply = mutation({
     const { messageId } = await saveMessage(ctx, components.agent, {
       threadId: conversation.threadId,
       agentName: user.name,
+      // Allocate a fresh order so this human reply renders as its own bubble.
+      // Otherwise it shares the previous AI reply's order and
+      // `combineUIMessages` merges the two into one assistant message.
+      order: "next",
       message: {
         role: "assistant",
         content: trimmed,
