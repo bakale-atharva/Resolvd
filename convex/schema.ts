@@ -93,6 +93,8 @@ export default defineSchema({
       }),
     ),
     hideBranding: v.boolean(),
+    lastPingAt: v.optional(v.number()),
+    lastPingOrigin: v.optional(v.string()),
     updatedAt: v.number(),
   }).index("by_workspaceId", ["workspaceId"]),
 

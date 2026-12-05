@@ -204,6 +204,26 @@ export const getWidgetConfig = query({
   },
 });
 
+/** Admin view of widget installation snippet metadata & latest live ping. */
+export const getWidgetInstallStatus = query({
+  args: {},
+  handler: async (ctx) => {
+    const { workspace } = await requireWorkspaceAdmin(ctx);
+    const config = await ctx.db
+      .query("widgetConfigs")
+      .withIndex("by_workspaceId", (q) => q.eq("workspaceId", workspace._id))
+      .unique();
+
+    return {
+      workspaceId: workspace._id,
+      workspaceName: workspace.name,
+      workspaceSlug: workspace.slug,
+      lastPingAt: config?.lastPingAt ?? null,
+      lastPingOrigin: config?.lastPingOrigin ?? null,
+    };
+  },
+});
+
 /** Short-lived upload URL for a widget logo image (admin only). */
 export const generateLogoUploadUrl = mutation({
   args: {},

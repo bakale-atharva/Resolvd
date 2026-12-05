@@ -29,6 +29,7 @@ import type * as lib_widgetDefaults from "../lib/widgetDefaults.js";
 import type * as memberships from "../memberships.js";
 import type * as presence from "../presence.js";
 import type * as rag from "../rag.js";
+import type * as seed from "../seed.js";
 import type * as widget from "../widget.js";
 import type * as widgetConfig from "../widgetConfig.js";
 import type * as workspaces from "../workspaces.js";
@@ -61,6 +62,7 @@ declare const fullApi: ApiFromModules<{
   memberships: typeof memberships;
   presence: typeof presence;
   rag: typeof rag;
+  seed: typeof seed;
   widget: typeof widget;
   widgetConfig: typeof widgetConfig;
   workspaces: typeof workspaces;

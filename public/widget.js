@@ -62,7 +62,12 @@
     "opacity 180ms ease, transform 180ms ease";
 
   var iframe = document.createElement("iframe");
-  iframe.src = baseUrl.replace(/\/$/, "") + "/embed/" + encodeURIComponent(workspaceId);
+  iframe.src =
+    baseUrl.replace(/\/$/, "") +
+    "/embed/" +
+    encodeURIComponent(workspaceId) +
+    "?host=" +
+    encodeURIComponent(window.location.origin);
   iframe.title = "Resolvd Support Widget";
   iframe.style.width = "100%";
   iframe.style.height = "100%";

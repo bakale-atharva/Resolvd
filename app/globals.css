@@ -127,4 +127,13 @@
   html {
     @apply font-sans;
   }
+  ::selection {
+    background-color: oklch(0.36 0.085 152 / 16%);
+    color: var(--foreground);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
 }
