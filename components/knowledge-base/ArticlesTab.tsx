@@ -13,7 +13,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { QuotaUpgradeBanner } from "@/components/billing/QuotaUpgradeBanner";
 import { Button } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -55,6 +56,19 @@ export function ArticlesTab() {
   const [uploadingCover, setUploadingCover] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    void Promise.resolve().then(() => setNow(Date.now()));
+  }, []);
+  const usage = useQuery(
+    api.billing.getUsageAndPlan,
+    now !== null ? { now } : "skip",
+  );
+  const kbAtLimit =
+    usage !== undefined &&
+    usage.usage.kbItems.limit !== null &&
+    usage.usage.kbItems.used >= usage.usage.kbItems.limit;
 
   const articles = useQuery(api.articles.listArticles, {
     ...(search.trim() ? { search: search.trim() } : {}),
@@ -223,7 +237,19 @@ export function ArticlesTab() {
         </Button>
       </div>
 
-      {error && !editorOpen && (
+      {(kbAtLimit || (error && error.includes("Plan limit reached"))) && (
+        <QuotaUpgradeBanner
+          variant="limit"
+          title="Knowledge base limit reached"
+          description={
+            error && error.includes("Plan limit reached")
+              ? error
+              : `Your ${usage?.planName ?? "current"} plan allows up to ${usage?.usage.kbItems.limit ?? 10} articles & documents.`
+          }
+        />
+      )}
+
+      {error && !editorOpen && !error.includes("Plan limit reached") && (
         <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive">
           {error}
         </div>

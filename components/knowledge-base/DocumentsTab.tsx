@@ -11,7 +11,8 @@ import {
   Trash2,
   UploadCloud,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { QuotaUpgradeBanner } from "@/components/billing/QuotaUpgradeBanner";
 import { Button } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -21,6 +22,19 @@ import { cn } from "@/lib/utils";
 type SourceFilter = "all" | "article" | "document" | "website";
 
 export function DocumentsTab() {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    void Promise.resolve().then(() => setNow(Date.now()));
+  }, []);
+  const usage = useQuery(
+    api.billing.getUsageAndPlan,
+    now !== null ? { now } : "skip",
+  );
+  const kbAtLimit =
+    usage !== undefined &&
+    usage.usage.kbItems.limit !== null &&
+    usage.usage.kbItems.used >= usage.usage.kbItems.limit;
+
   const documents = useQuery(api.documents.listDocuments);
   const generateUploadUrl = useMutation(api.documents.generateUploadUrl);
   const createDocumentSource = useMutation(api.documents.createDocumentSource);
@@ -127,6 +141,19 @@ export function DocumentsTab() {
     <div className="grid gap-6 lg:grid-cols-12">
       {/* Left Column: Uploader & Document List */}
       <div className="space-y-6 lg:col-span-7">
+        {(kbAtLimit ||
+          (uploadError && uploadError.includes("Plan limit reached"))) && (
+          <QuotaUpgradeBanner
+            variant="limit"
+            title="Knowledge base limit reached"
+            description={
+              uploadError && uploadError.includes("Plan limit reached")
+                ? uploadError
+                : `Your ${usage?.planName ?? "current"} plan allows up to ${usage?.usage.kbItems.limit ?? 10} articles & documents.`
+            }
+          />
+        )}
+
         <div
           onDragOver={(e) => {
             e.preventDefault();

@@ -22,6 +22,8 @@ import {
   syncConversationUpdate,
 } from "./lib/aggregates";
 import { upsertLead } from "./lib/leads";
+import { checkQuota, incrementUsageMeter } from "./lib/quota";
+import { enforceRateLimit } from "./lib/rateLimits";
 import { defaultWidgetSettings } from "./lib/widgetDefaults";
 
 const citationValidator = v.object({
@@ -153,6 +155,8 @@ export const startOrResumeVisitorSession = mutation({
         ),
       };
     }
+
+    await enforceRateLimit(ctx, "visitorSessionStart", args.workspaceId);
 
     const now = Date.now();
     const threadId = await createThread(ctx, components.agent, {
@@ -312,12 +316,38 @@ export const sendVisitorMessage = mutation({
       throw new ConvexError("Conversation not found");
     }
 
+    await enforceRateLimit(
+      ctx,
+      "visitorMessage",
+      `${args.workspaceId}:${conversation.visitorSessionId}`,
+    );
+
     const now = Date.now();
+
+    // Meter the AI reply in this transaction so concurrent visitors can't
+    // overshoot the monthly quota. When it's exhausted the message still
+    // lands and the conversation is handed to the human team.
+    let aiQuotaExceeded = false;
+    if (conversation.mode === "ai") {
+      const workspace = await ctx.db.get(args.workspaceId);
+      if (!workspace) {
+        throw new ConvexError("Workspace not found");
+      }
+      const quota = await checkQuota(ctx, workspace, "aiMessages", 1, now);
+      if (quota.ok) {
+        await enforceRateLimit(ctx, "workspaceAiMessage", args.workspaceId);
+        await incrementUsageMeter(ctx, args.workspaceId, "aiMessages", 1, now);
+      } else {
+        aiQuotaExceeded = true;
+      }
+    }
+
     await ctx.db.patch(conversation._id, {
       status: "open",
       unreadCount: conversation.unreadCount + 1,
       lastMessagePreview: trimmed.slice(0, 140),
       lastMessageAt: now,
+      ...(aiQuotaExceeded ? { mode: "human" as const } : {}),
     });
     const updatedConversation = await ctx.db.get(conversation._id);
     if (updatedConversation) {
@@ -329,7 +359,7 @@ export const sendVisitorMessage = mutation({
       prompt: trimmed,
     });
 
-    if (conversation.mode === "ai") {
+    if (conversation.mode === "ai" && !aiQuotaExceeded) {
       await ctx.scheduler.runAfter(0, internal.agent.generateSupportReply, {
         workspaceId: args.workspaceId,
         conversationId: conversation._id,
@@ -339,7 +369,7 @@ export const sendVisitorMessage = mutation({
       });
     }
 
-    return { messageId };
+    return { messageId, aiQuotaExceeded };
   },
 });
 

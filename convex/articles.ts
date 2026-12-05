@@ -8,7 +8,10 @@ import {
   mutation,
   query,
 } from "./_generated/server";
+import { syncArticleDelete, syncArticleInsert } from "./lib/aggregates";
 import { requireWorkspaceAdmin, requireWorkspaceMember } from "./lib/auth";
+import { assertQuotaAvailable } from "./lib/quota";
+import { enforceRateLimit } from "./lib/rateLimits";
 import { rag, workspaceNamespace } from "./rag";
 
 function slugify(input: string): string {
@@ -141,6 +144,9 @@ export const createArticle = mutation({
       throw new ConvexError(`An article with slug "${slug}" already exists`);
     }
 
+    await enforceRateLimit(ctx, "kbWrite", workspace._id);
+    await assertQuotaAvailable(ctx, workspace, "kbItems");
+
     const now = Date.now();
     const articleId = await ctx.db.insert("articles", {
       workspaceId: workspace._id,
@@ -154,6 +160,11 @@ export const createArticle = mutation({
       createdAt: now,
       updatedAt: now,
     });
+
+    const articleDoc = await ctx.db.get(articleId);
+    if (articleDoc) {
+      await syncArticleInsert(ctx, articleDoc);
+    }
 
     if (args.isPublished) {
       await ctx.scheduler.runAfter(0, internal.articles.syncArticleToRag, {
@@ -269,6 +280,7 @@ export const deleteArticle = mutation({
     }
 
     await ctx.db.delete(article._id);
+    await syncArticleDelete(ctx, article);
   },
 });
 
