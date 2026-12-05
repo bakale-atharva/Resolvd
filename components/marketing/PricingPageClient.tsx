@@ -1,6 +1,6 @@
 "use client";
 
-import { PricingTable, useAuth } from "@clerk/nextjs";
+import { useAuth } from "@clerk/nextjs";
 import { ArrowRight, Check, ChevronDown, Minus } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import Link from "next/link";
@@ -313,31 +313,6 @@ export function PricingPageClient() {
               </tbody>
             </table>
           </div>
-        </section>
-
-        {/* Clerk Organization PricingTable */}
-        <section className="mt-16 rounded-2xl border border-border bg-card p-6 sm:p-8">
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="text-xl font-semibold tracking-tight text-foreground">
-                Organization Checkout
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Subscribe or switch plans directly with Clerk Organization
-                Billing.
-              </p>
-            </div>
-            {!isSignedIn && isLoaded && (
-              <Link
-                href="/sign-in"
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
-                Sign in to subscribe
-              </Link>
-            )}
-          </div>
-
-          <PricingTable for="organization" />
         </section>
 
         {/* Animated FAQ Accordion */}
