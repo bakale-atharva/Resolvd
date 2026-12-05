@@ -6,6 +6,8 @@ import { BookOpen, Home, Loader2, MessageSquare, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
+  useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -84,10 +86,13 @@ export function EmbedWidget({ workspaceId }: { workspaceId: Id<"workspaces"> }) 
     useState<Partial<PublicWidgetConfig> | null>(null);
 
   const savedConfig = useQuery(api.widget.getPublicWidgetConfig, { workspaceId });
-  const config =
-    savedConfig && isPreview && previewOverride
-      ? { ...savedConfig, ...previewOverride }
-      : savedConfig;
+  const config = useMemo(
+    () =>
+      savedConfig && isPreview && previewOverride
+        ? { ...savedConfig, ...previewOverride }
+        : savedConfig,
+    [savedConfig, isPreview, previewOverride],
+  );
 
   useEffect(() => {
     if (!isPreview) return;
@@ -124,6 +129,26 @@ export function EmbedWidget({ workspaceId }: { workspaceId: Id<"workspaces"> }) 
       : "skip",
   );
   const startOrResume = useMutation(api.widget.startOrResumeVisitorSession);
+  const recordWidgetPing = useMutation(api.widget.recordWidgetPing);
+  const pingSentRef = useRef(false);
+
+  useEffect(() => {
+    if (
+      !config ||
+      !isEmbedded ||
+      isPreview ||
+      pingSentRef.current ||
+      typeof window === "undefined"
+    ) {
+      return;
+    }
+    pingSentRef.current = true;
+    const hostParam = new URLSearchParams(window.location.search).get("host");
+    const origin = hostParam || document.referrer || undefined;
+    void recordWidgetPing({ workspaceId, origin }).catch(() => {
+      // Heartbeat failures must never disrupt the embedded widget.
+    });
+  }, [config, isEmbedded, isPreview, recordWidgetPing, workspaceId]);
 
   useEffect(() => {
     if (!config || typeof window === "undefined" || isPreviewMode()) return;

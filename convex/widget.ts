@@ -114,6 +114,61 @@ export const getPublicWidgetConfig = query({
   },
 });
 
+function sanitizePingOrigin(raw: string | undefined): string | undefined {
+  const trimmed = raw?.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return undefined;
+    }
+    return parsed.origin.slice(0, 200);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Records a lightweight installation heartbeat from an embedded widget so the
+ * dashboard Install Guide can confirm the snippet is live on a host page.
+ */
+export const recordWidgetPing = mutation({
+  args: {
+    workspaceId: v.id("workspaces"),
+    origin: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const workspace = await ctx.db.get(args.workspaceId);
+    if (!workspace) {
+      return null;
+    }
+
+    const now = Date.now();
+    const safeOrigin = sanitizePingOrigin(args.origin);
+    const existing = await ctx.db
+      .query("widgetConfigs")
+      .withIndex("by_workspaceId", (q) => q.eq("workspaceId", args.workspaceId))
+      .unique();
+
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        lastPingAt: now,
+        ...(safeOrigin ? { lastPingOrigin: safeOrigin } : {}),
+      });
+    } else {
+      await ctx.db.insert("widgetConfigs", {
+        workspaceId: args.workspaceId,
+        ...defaultWidgetSettings(workspace.name),
+        lastPingAt: now,
+        ...(safeOrigin ? { lastPingOrigin: safeOrigin } : {}),
+        updatedAt: now,
+      });
+    }
+
+    return { ok: true, pingedAt: now };
+  },
+});
+
 export const startOrResumeVisitorSession = mutation({
   args: {
     workspaceId: v.id("workspaces"),
