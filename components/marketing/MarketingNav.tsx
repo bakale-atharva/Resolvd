@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { ResolvdLogo } from "@/components/brand/ResolvdLogo";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useIsHydrated } from "./useIsHydrated";
 
 const NAV_LINKS = [
   { label: "Features", href: "/#features" },
@@ -16,7 +17,9 @@ const NAV_LINKS = [
 
 export function MarketingNav() {
   const pathname = usePathname();
+  const hydrated = useIsHydrated();
   const { isSignedIn, isLoaded } = useAuth();
+  const showSignedIn = hydrated && isLoaded && isSignedIn;
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-sm">
@@ -56,7 +59,7 @@ export function MarketingNav() {
         </div>
 
         <div className="flex items-center gap-2.5">
-          {isLoaded && isSignedIn ? (
+          {showSignedIn ? (
             <Link
               href="/dashboard"
               className={buttonVariants({ variant: "default", size: "sm" })}

@@ -9,14 +9,16 @@ import { InteractiveHeroPreview } from "./InteractiveHeroPreview";
 import { LiveDemoWidget } from "./LiveDemoWidget";
 import { MarketingFooter } from "./MarketingFooter";
 import { MarketingNav } from "./MarketingNav";
+import { useIsHydrated } from "./useIsHydrated";
 
 const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
 export function LandingPage() {
+  const hydrated = useIsHydrated();
   const { isSignedIn, isLoaded } = useAuth();
-  const primaryHref = isLoaded && isSignedIn ? "/dashboard" : "/sign-up";
-  const primaryLabel =
-    isLoaded && isSignedIn ? "Open Dashboard" : "Start free workspace";
+  const showSignedIn = hydrated && isLoaded && isSignedIn;
+  const primaryHref = showSignedIn ? "/dashboard" : "/sign-up";
+  const primaryLabel = showSignedIn ? "Open Dashboard" : "Start free workspace";
 
   return (
     <MotionConfig reducedMotion="user">

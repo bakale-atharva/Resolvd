@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { LiveDemoWidget } from "./LiveDemoWidget";
 import { MarketingFooter } from "./MarketingFooter";
 import { MarketingNav } from "./MarketingNav";
+import { useIsHydrated } from "./useIsHydrated";
 
 const TIER_ORDER: PlanTier[] = ["free", "pro", "scale"];
 
@@ -126,12 +127,13 @@ const PRICING_FAQS = [
 ] as const;
 
 export function PricingPageClient() {
+  const hydrated = useIsHydrated();
   const { isSignedIn, isLoaded } = useAuth();
   const [openFaqId, setOpenFaqId] = useState<string | null>(PRICING_FAQS[0].id);
 
-  const ctaHref = isLoaded && isSignedIn ? "/dashboard/billing" : "/sign-up";
-  const ctaLabel =
-    isLoaded && isSignedIn ? "Manage in Billing" : "Get started free";
+  const showSignedIn = hydrated && isLoaded && isSignedIn;
+  const ctaHref = showSignedIn ? "/dashboard/billing" : "/sign-up";
+  const ctaLabel = showSignedIn ? "Manage in Billing" : "Get started free";
 
   return (
     <MotionConfig reducedMotion="user">
