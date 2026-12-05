@@ -1,3 +1,5 @@
+import { register as registerAggregate } from "@convex-dev/aggregate/test";
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 import { api } from "../_generated/api";
@@ -30,6 +32,9 @@ function asOrgUser(params: {
 describe("Knowledge Base CRUD, RBAC & Tenant Isolation", () => {
   it("creates, updates, lists, and deletes articles with strict tenant isolation", async () => {
     const t = convexTest(schema, modules);
+    registerRateLimiter(t, "rateLimiter");
+    registerAggregate(t, "articlesByWorkspace");
+    registerAggregate(t, "kbSourcesByType");
 
     const adminA = t.withIdentity(
       asOrgUser({ userId: "admin_a", orgId: "org_a", orgRole: "org:admin" }),
@@ -129,6 +134,9 @@ describe("Knowledge Base CRUD, RBAC & Tenant Isolation", () => {
 
   it("enforces admin role on website crawl and rejects SSRF URLs", async () => {
     const t = convexTest(schema, modules);
+    registerRateLimiter(t, "rateLimiter");
+    registerAggregate(t, "articlesByWorkspace");
+    registerAggregate(t, "kbSourcesByType");
 
     const adminA = t.withIdentity(
       asOrgUser({ userId: "admin_a", orgId: "org_a", orgRole: "org:admin" }),

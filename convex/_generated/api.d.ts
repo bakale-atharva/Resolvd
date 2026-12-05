@@ -10,6 +10,7 @@
 
 import type * as agent from "../agent.js";
 import type * as articles from "../articles.js";
+import type * as billing from "../billing.js";
 import type * as crawler from "../crawler.js";
 import type * as crawlerNode from "../crawlerNode.js";
 import type * as documents from "../documents.js";
@@ -20,6 +21,9 @@ import type * as leads from "../leads.js";
 import type * as lib_aggregates from "../lib/aggregates.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_leads from "../lib/leads.js";
+import type * as lib_plans from "../lib/plans.js";
+import type * as lib_quota from "../lib/quota.js";
+import type * as lib_rateLimits from "../lib/rateLimits.js";
 import type * as lib_ssrf from "../lib/ssrf.js";
 import type * as lib_widgetDefaults from "../lib/widgetDefaults.js";
 import type * as memberships from "../memberships.js";
@@ -38,6 +42,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   agent: typeof agent;
   articles: typeof articles;
+  billing: typeof billing;
   crawler: typeof crawler;
   crawlerNode: typeof crawlerNode;
   documents: typeof documents;
@@ -48,6 +53,9 @@ declare const fullApi: ApiFromModules<{
   "lib/aggregates": typeof lib_aggregates;
   "lib/auth": typeof lib_auth;
   "lib/leads": typeof lib_leads;
+  "lib/plans": typeof lib_plans;
+  "lib/quota": typeof lib_quota;
+  "lib/rateLimits": typeof lib_rateLimits;
   "lib/ssrf": typeof lib_ssrf;
   "lib/widgetDefaults": typeof lib_widgetDefaults;
   memberships: typeof memberships;
@@ -94,4 +102,6 @@ export declare const components: {
   conversationsByUnread: import("@convex-dev/aggregate/_generated/component.js").ComponentApi<"conversationsByUnread">;
   conversationsByAssignee: import("@convex-dev/aggregate/_generated/component.js").ComponentApi<"conversationsByAssignee">;
   leadsByStatus: import("@convex-dev/aggregate/_generated/component.js").ComponentApi<"leadsByStatus">;
+  articlesByWorkspace: import("@convex-dev/aggregate/_generated/component.js").ComponentApi<"articlesByWorkspace">;
+  kbSourcesByType: import("@convex-dev/aggregate/_generated/component.js").ComponentApi<"kbSourcesByType">;
 };

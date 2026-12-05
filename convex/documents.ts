@@ -7,7 +7,10 @@ import {
   mutation,
   query,
 } from "./_generated/server";
+import { syncKbSourceDelete, syncKbSourceInsert } from "./lib/aggregates";
 import { requireWorkspaceAdmin, requireWorkspaceMember } from "./lib/auth";
+import { assertQuotaAvailable, incrementUsageMeter } from "./lib/quota";
+import { enforceRateLimit } from "./lib/rateLimits";
 
 const ALLOWED_MIME_TYPES = new Set([
   "text/markdown",
@@ -70,6 +73,9 @@ export const createDocumentSource = mutation({
       );
     }
 
+    await enforceRateLimit(ctx, "kbWrite", workspace._id);
+    await assertQuotaAvailable(ctx, workspace, "kbItems");
+
     const now = Date.now();
     const sourceId = await ctx.db.insert("kbSources", {
       workspaceId: workspace._id,
@@ -81,6 +87,12 @@ export const createDocumentSource = mutation({
       createdAt: now,
       updatedAt: now,
     });
+
+    const sourceDoc = await ctx.db.get(sourceId);
+    if (sourceDoc) {
+      await syncKbSourceInsert(ctx, sourceDoc);
+    }
+    await incrementUsageMeter(ctx, workspace._id, "kbDocuments", 1, now);
 
     await ctx.scheduler.runAfter(0, internal.documentsNode.ingestDocument, {
       sourceId,
@@ -117,6 +129,7 @@ export const deleteDocumentSource = mutation({
     }
 
     await ctx.db.delete(source._id);
+    await syncKbSourceDelete(ctx, source);
   },
 });
 

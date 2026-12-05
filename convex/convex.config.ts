@@ -16,5 +16,7 @@ app.use(aggregate);
 app.use(aggregate, { name: "conversationsByUnread" });
 app.use(aggregate, { name: "conversationsByAssignee" });
 app.use(aggregate, { name: "leadsByStatus" });
+app.use(aggregate, { name: "articlesByWorkspace" });
+app.use(aggregate, { name: "kbSourcesByType" });
 
 export default app;

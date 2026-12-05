@@ -12,7 +12,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { QuotaUpgradeBanner } from "@/components/billing/QuotaUpgradeBanner";
 import { Button } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -24,8 +25,20 @@ export function CrawlerTab() {
   const recrawlWebsiteSource = useMutation(api.crawler.recrawlWebsiteSource);
   const deleteWebsiteSource = useMutation(api.crawler.deleteWebsiteSource);
 
+  // `now` only picks the monthly usage bucket; the crawl cap is per job.
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    void Promise.resolve().then(() => setNow(Date.now()));
+  }, []);
+  const usage = useQuery(
+    api.billing.getUsageAndPlan,
+    now !== null ? { now } : "skip",
+  );
+  const crawlCap = usage?.usage.crawlPagesPerJob.limit ?? 10;
+
   const [url, setUrl] = useState("");
-  const [maxPages, setMaxPages] = useState(15);
+  const [requestedMaxPages, setMaxPages] = useState(15);
+  const maxPages = Math.min(requestedMaxPages, crawlCap);
   const [maxDepth, setMaxDepth] = useState(2);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -84,7 +97,24 @@ export function CrawlerTab() {
           </span>
         </div>
 
-        {error && (
+        {(error?.includes("Plan limit reached") ||
+          (usage && requestedMaxPages > crawlCap)) && (
+          <QuotaUpgradeBanner
+            variant={error?.includes("Plan limit reached") ? "limit" : "warning"}
+            title={
+              error?.includes("Plan limit reached")
+                ? "Crawl page limit reached"
+                : `Capped at ${crawlCap} pages per crawl on ${usage?.planName ?? "Free"}`
+            }
+            description={
+              error?.includes("Plan limit reached")
+                ? error
+                : `Upgrade your plan to crawl up to 100 or 1,000 pages per job.`
+            }
+          />
+        )}
+
+        {error && !error.includes("Plan limit reached") && (
           <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive">
             {error}
           </div>
@@ -112,9 +142,9 @@ export function CrawlerTab() {
             <input
               type="number"
               min={1}
-              max={50}
+              max={crawlCap}
               value={maxPages}
-              onChange={(e) => setMaxPages(Number(e.target.value) || 15)}
+              onChange={(e) => setMaxPages(Number(e.target.value) || 1)}
               className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm tabular-nums text-foreground focus:border-primary focus:outline-none"
             />
           </div>

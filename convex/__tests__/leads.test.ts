@@ -1,5 +1,6 @@
 import { register as registerAgent } from "@convex-dev/agent/test";
 import { register as registerAggregate } from "@convex-dev/aggregate/test";
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 import { api } from "../_generated/api";
@@ -15,6 +16,9 @@ const modules = (
 function createTestHarness() {
   const t = convexTest(schema, modules);
   registerAgent(t, "agent");
+  registerRateLimiter(t, "rateLimiter");
+  registerAggregate(t, "articlesByWorkspace");
+  registerAggregate(t, "kbSourcesByType");
   registerAggregate(t, "conversationsByUnread");
   registerAggregate(t, "conversationsByAssignee");
   registerAggregate(t, "leadsByStatus");

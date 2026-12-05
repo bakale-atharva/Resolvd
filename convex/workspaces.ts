@@ -7,6 +7,7 @@ import {
   requireWorkspaceAdmin,
   requireWorkspaceMember,
 } from "./lib/auth";
+import { assertQuotaAvailable } from "./lib/quota";
 import { defaultWidgetSettings } from "./lib/widgetDefaults";
 
 const DEFAULT_AI_MODEL = "openrouter/free";
@@ -97,6 +98,11 @@ export const provisionWorkspace = mutation({
       .unique();
 
     if (!existingMembership) {
+      // A new teammate joining an existing workspace takes a plan seat. Clerk
+      // remains the hard gate for invites; this stops over-limit syncing here.
+      if (existing) {
+        await assertQuotaAvailable(ctx, existing, "seats");
+      }
       await ctx.db.insert("memberships", {
         workspaceId,
         clerkUserId: user.subject,

@@ -1,15 +1,49 @@
 import { Workpool } from "@convex-dev/workpool";
 import { ConvexError, v } from "convex/values";
 import { components, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
 import { internalMutation, mutation, query } from "./_generated/server";
+import { syncKbSourceDelete, syncKbSourceInsert } from "./lib/aggregates";
 import { requireWorkspaceAdmin, requireWorkspaceMember } from "./lib/auth";
+import { incrementUsageMeter, resolveCrawlPageBudget } from "./lib/quota";
+import { enforceRateLimit } from "./lib/rateLimits";
 import { validateCrawlUrl } from "./lib/ssrf";
 
 const crawlPool = new Workpool(components.workpool, {
   maxParallelism: 3,
   retryActionsByDefault: false,
 });
+
+const PURGE_BATCH_SIZE = 100;
+
+function resolveMaxDepth(requested: number | undefined): number {
+  return Math.min(Math.max(Math.floor(requested ?? 2), 0), 3);
+}
+
+async function enqueueCrawlPage(
+  ctx: MutationCtx,
+  params: {
+    workspaceId: Id<"workspaces">;
+    sourceId: Id<"kbSources">;
+    pageId: Id<"crawlPages">;
+    url: string;
+    depth: number;
+    maxDepth: number;
+    maxPages: number;
+    rootOrigin: string;
+  },
+) {
+  await crawlPool.enqueueAction(ctx, internal.crawlerNode.crawlPage, params, {
+    onComplete: internal.crawler.onCrawlPageComplete,
+    context: { sourceId: params.sourceId, pageId: params.pageId },
+  });
+}
+
+/** Pages belonging to an earlier run of a re-crawled source are stale. */
+function isFromCurrentRun(page: Doc<"crawlPages">, source: Doc<"kbSources">) {
+  return page.createdAt >= (source.crawlStartedAt ?? 0);
+}
 
 export const listWebsiteSources = query({
   args: {},
@@ -59,8 +93,10 @@ export const startWebsiteCrawl = mutation({
     const { workspace } = await requireWorkspaceAdmin(ctx);
 
     const parsed = validateCrawlUrl(args.url);
-    const maxPages = Math.min(Math.max(Math.floor(args.maxPages ?? 15), 1), 50);
-    const maxDepth = Math.min(Math.max(Math.floor(args.maxDepth ?? 2), 0), 3);
+    const maxPages = resolveCrawlPageBudget(workspace, args.maxPages);
+    const maxDepth = resolveMaxDepth(args.maxDepth);
+    await enforceRateLimit(ctx, "crawlStart", workspace._id);
+
     const seedUrl = parsed.toString();
     const now = Date.now();
 
@@ -72,9 +108,17 @@ export const startWebsiteCrawl = mutation({
       status: "processing",
       pagesTotal: 1,
       pagesCrawled: 0,
+      pagesReady: 0,
+      maxPages,
+      crawlStartedAt: now,
       createdAt: now,
       updatedAt: now,
     });
+
+    const sourceDoc = await ctx.db.get(sourceId);
+    if (sourceDoc) {
+      await syncKbSourceInsert(ctx, sourceDoc);
+    }
 
     const pageId = await ctx.db.insert("crawlPages", {
       workspaceId: workspace._id,
@@ -84,24 +128,16 @@ export const startWebsiteCrawl = mutation({
       createdAt: now,
     });
 
-    await crawlPool.enqueueAction(
-      ctx,
-      internal.crawlerNode.crawlPage,
-      {
-        workspaceId: workspace._id,
-        sourceId,
-        pageId,
-        url: seedUrl,
-        depth: 0,
-        maxDepth,
-        maxPages,
-        rootOrigin: parsed.origin,
-      },
-      {
-        onComplete: internal.crawler.onCrawlPageComplete,
-        context: { sourceId, pageId },
-      },
-    );
+    await enqueueCrawlPage(ctx, {
+      workspaceId: workspace._id,
+      sourceId,
+      pageId,
+      url: seedUrl,
+      depth: 0,
+      maxDepth,
+      maxPages,
+      rootOrigin: parsed.origin,
+    });
 
     return sourceId;
   },
@@ -127,29 +163,32 @@ export const recrawlWebsiteSource = mutation({
     }
 
     const parsed = validateCrawlUrl(source.url);
-    const maxPages = Math.min(Math.max(Math.floor(args.maxPages ?? 15), 1), 50);
-    const maxDepth = Math.min(Math.max(Math.floor(args.maxDepth ?? 2), 0), 3);
-
-    const existingPages = await ctx.db
-      .query("crawlPages")
-      .withIndex("by_sourceId_and_status", (q) => q.eq("sourceId", source._id))
-      .take(200);
-
-    for (const page of existingPages) {
-      if (page.ragEntryId) {
-        await ctx.scheduler.runAfter(0, internal.rag.deleteRagEntry, {
-          entryId: page.ragEntryId,
-        });
-      }
-      await ctx.db.delete(page._id);
-    }
+    // Re-crawls reuse the previous budget, clamped to the current plan.
+    const maxPages = resolveCrawlPageBudget(
+      workspace,
+      args.maxPages,
+      source.maxPages ?? 15,
+    );
+    const maxDepth = resolveMaxDepth(args.maxDepth);
+    await enforceRateLimit(ctx, "crawlStart", workspace._id);
 
     const now = Date.now();
+
+    // Old pages are purged in batches; anything created before `now` belongs
+    // to the previous run and is ignored by the counters below.
+    await ctx.scheduler.runAfter(0, internal.crawler.purgeCrawlPages, {
+      sourceId: source._id,
+      createdBefore: now,
+    });
+
     await ctx.db.patch(source._id, {
       status: "processing",
       errorMessage: undefined,
       pagesTotal: 1,
       pagesCrawled: 0,
+      pagesReady: 0,
+      maxPages,
+      crawlStartedAt: now,
       updatedAt: now,
     });
 
@@ -162,24 +201,16 @@ export const recrawlWebsiteSource = mutation({
       createdAt: now,
     });
 
-    await crawlPool.enqueueAction(
-      ctx,
-      internal.crawlerNode.crawlPage,
-      {
-        workspaceId: workspace._id,
-        sourceId: source._id,
-        pageId,
-        url: seedUrl,
-        depth: 0,
-        maxDepth,
-        maxPages,
-        rootOrigin: parsed.origin,
-      },
-      {
-        onComplete: internal.crawler.onCrawlPageComplete,
-        context: { sourceId: source._id, pageId },
-      },
-    );
+    await enqueueCrawlPage(ctx, {
+      workspaceId: workspace._id,
+      sourceId: source._id,
+      pageId,
+      url: seedUrl,
+      depth: 0,
+      maxDepth,
+      maxPages,
+      rootOrigin: parsed.origin,
+    });
   },
 });
 
@@ -199,21 +230,51 @@ export const deleteWebsiteSource = mutation({
       throw new ConvexError("Website source not found");
     }
 
-    const pages = await ctx.db
-      .query("crawlPages")
-      .withIndex("by_sourceId_and_status", (q) => q.eq("sourceId", source._id))
-      .take(200);
+    await ctx.db.delete(source._id);
+    await syncKbSourceDelete(ctx, source);
 
-    for (const page of pages) {
-      if (page.ragEntryId) {
+    await ctx.scheduler.runAfter(0, internal.crawler.purgeCrawlPages, {
+      sourceId: source._id,
+      createdBefore: Number.MAX_SAFE_INTEGER,
+    });
+  },
+});
+
+/**
+ * Deletes a source's crawl pages (and their RAG entries) created before
+ * `createdBefore`, one batch per transaction, rescheduling until done.
+ */
+export const purgeCrawlPages = internalMutation({
+  args: {
+    sourceId: v.id("kbSources"),
+    createdBefore: v.number(),
+    cursor: v.optional(v.union(v.string(), v.null())),
+  },
+  handler: async (ctx, args) => {
+    const page = await ctx.db
+      .query("crawlPages")
+      .withIndex("by_sourceId_and_status", (q) =>
+        q.eq("sourceId", args.sourceId),
+      )
+      .paginate({ numItems: PURGE_BATCH_SIZE, cursor: args.cursor ?? null });
+
+    for (const crawlPage of page.page) {
+      if (crawlPage.createdAt >= args.createdBefore) continue;
+      if (crawlPage.ragEntryId) {
         await ctx.scheduler.runAfter(0, internal.rag.deleteRagEntry, {
-          entryId: page.ragEntryId,
+          entryId: crawlPage.ragEntryId,
         });
       }
-      await ctx.db.delete(page._id);
+      await ctx.db.delete(crawlPage._id);
     }
 
-    await ctx.db.delete(source._id);
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.crawler.purgeCrawlPages, {
+        sourceId: args.sourceId,
+        createdBefore: args.createdBefore,
+        cursor: page.continueCursor,
+      });
+    }
   },
 });
 
@@ -242,17 +303,14 @@ export const enqueueDiscoveredUrls = internalMutation({
     const source = await ctx.db.get(args.sourceId);
     if (!source || source.status !== "processing") return;
 
-    const existingPages = await ctx.db
-      .query("crawlPages")
-      .withIndex("by_sourceId_and_status", (q) =>
-        q.eq("sourceId", args.sourceId),
-      )
-      .take(200);
+    // The source's stored budget is authoritative (it is plan-capped at
+    // enqueue time); the action-supplied value is only a fallback.
+    const budget = Math.min(source.maxPages ?? args.maxPages, args.maxPages);
+    const pagesTotal = source.pagesTotal ?? 0;
+    let remainingSlots = budget - pagesTotal;
+    if (remainingSlots <= 0) return;
 
-    if (existingPages.length >= args.maxPages) return;
-
-    const existingUrlSet = new Set(existingPages.map((p) => p.url));
-    let remainingSlots = args.maxPages - existingPages.length;
+    const seenInBatch = new Set<string>();
     let added = 0;
 
     for (const rawUrl of args.urls) {
@@ -267,8 +325,20 @@ export const enqueueDiscoveredUrls = internalMutation({
         continue;
       }
 
-      if (existingUrlSet.has(normalizedUrl)) continue;
-      existingUrlSet.add(normalizedUrl);
+      if (seenInBatch.has(normalizedUrl)) continue;
+      seenInBatch.add(normalizedUrl);
+
+      const sameUrlPages = await ctx.db
+        .query("crawlPages")
+        .withIndex("by_workspaceId_and_url", (q) =>
+          q.eq("workspaceId", args.workspaceId).eq("url", normalizedUrl),
+        )
+        .take(20);
+      const alreadyQueued = sameUrlPages.some(
+        (p) => p.sourceId === args.sourceId && isFromCurrentRun(p, source),
+      );
+      if (alreadyQueued) continue;
+
       remainingSlots--;
       added++;
 
@@ -280,29 +350,21 @@ export const enqueueDiscoveredUrls = internalMutation({
         createdAt: Date.now(),
       });
 
-      await crawlPool.enqueueAction(
-        ctx,
-        internal.crawlerNode.crawlPage,
-        {
-          workspaceId: args.workspaceId,
-          sourceId: args.sourceId,
-          pageId,
-          url: normalizedUrl,
-          depth: args.nextDepth,
-          maxDepth: args.maxDepth,
-          maxPages: args.maxPages,
-          rootOrigin: args.rootOrigin,
-        },
-        {
-          onComplete: internal.crawler.onCrawlPageComplete,
-          context: { sourceId: args.sourceId, pageId },
-        },
-      );
+      await enqueueCrawlPage(ctx, {
+        workspaceId: args.workspaceId,
+        sourceId: args.sourceId,
+        pageId,
+        url: normalizedUrl,
+        depth: args.nextDepth,
+        maxDepth: args.maxDepth,
+        maxPages: budget,
+        rootOrigin: args.rootOrigin,
+      });
     }
 
     if (added > 0) {
       await ctx.db.patch(args.sourceId, {
-        pagesTotal: existingPages.length + added,
+        pagesTotal: pagesTotal + added,
         updatedAt: Date.now(),
       });
     }
@@ -315,9 +377,12 @@ export const onCrawlPageComplete = crawlPool.defineOnComplete({
     pageId: v.id("crawlPages"),
   }),
   handler: async (ctx, { context, result }) => {
-    const page = await ctx.db.get(context.pageId);
-    const source = await ctx.db.get(context.sourceId);
+    // Workpool's onComplete ctx is untyped; these ids are validated above.
+    const page = (await ctx.db.get(context.pageId)) as Doc<"crawlPages"> | null;
+    const source = (await ctx.db.get(context.sourceId)) as Doc<"kbSources"> | null;
     if (!page || !source) return;
+
+    const succeeded = result.kind === "success";
 
     if (result.kind === "success") {
       const returnValue = result.returnValue as
@@ -341,30 +406,28 @@ export const onCrawlPageComplete = crawlPool.defineOnComplete({
       });
     }
 
-    const allPages = await ctx.db
-      .query("crawlPages")
-      .withIndex("by_sourceId_and_status", (q) =>
-        q.eq("sourceId", context.sourceId),
-      )
-      .take(200);
+    // A page from a previous run finishing late must not move the counters.
+    if (!isFromCurrentRun(page, source)) return;
 
-    const finishedCount = allPages.filter(
-      (p) => p.status === "ready" || p.status === "failed",
-    ).length;
-    const readyCount = allPages.filter((p) => p.status === "ready").length;
-    const pendingCount = allPages.length - finishedCount;
+    const now = Date.now();
+    if (succeeded) {
+      await incrementUsageMeter(ctx, source.workspaceId, "crawlPages", 1, now);
+    }
+
+    const pagesTotal = source.pagesTotal ?? 1;
+    const pagesCrawled = (source.pagesCrawled ?? 0) + 1;
+    const pagesReady = (source.pagesReady ?? 0) + (succeeded ? 1 : 0);
+    const finished = pagesCrawled >= pagesTotal;
 
     await ctx.db.patch(context.sourceId, {
-      pagesTotal: allPages.length,
-      pagesCrawled: finishedCount,
-      updatedAt: Date.now(),
-      ...(pendingCount === 0
+      pagesCrawled,
+      pagesReady,
+      updatedAt: now,
+      ...(finished
         ? {
-            status: readyCount > 0 ? "ready" : "failed",
+            status: pagesReady > 0 ? ("ready" as const) : ("failed" as const),
             errorMessage:
-              readyCount === 0
-                ? "All crawled pages failed to index."
-                : undefined,
+              pagesReady === 0 ? "All crawled pages failed to index." : undefined,
           }
         : {}),
     });

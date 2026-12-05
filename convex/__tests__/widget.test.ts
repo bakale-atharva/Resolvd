@@ -1,5 +1,6 @@
 import { register as registerAgent } from "@convex-dev/agent/test";
 import { register as registerAggregate } from "@convex-dev/aggregate/test";
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
 import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 import { api } from "../_generated/api";
@@ -26,6 +27,9 @@ describe("Public Widget & Help Center", () => {
   it("returns public widget config and isolates published vs draft articles", async () => {
     const t = convexTest(schema, modules);
     registerAgent(t, "agent");
+    registerRateLimiter(t, "rateLimiter");
+    registerAggregate(t, "articlesByWorkspace");
+    registerAggregate(t, "kbSourcesByType");
 
     const admin = t.withIdentity(asOrgAdmin("admin_1", "org_widget_1"));
     const workspaceId = await admin.mutation(api.workspaces.provisionWorkspace, {
@@ -77,6 +81,9 @@ describe("Public Widget & Help Center", () => {
   it("starts/resumes visitor sessions, captures leads, and scopes messages to visitorSessionId", async () => {
     const t = convexTest(schema, modules);
     registerAgent(t, "agent");
+    registerRateLimiter(t, "rateLimiter");
+    registerAggregate(t, "articlesByWorkspace");
+    registerAggregate(t, "kbSourcesByType");
     registerAggregate(t, "conversationsByUnread");
     registerAggregate(t, "conversationsByAssignee");
     registerAggregate(t, "leadsByStatus");

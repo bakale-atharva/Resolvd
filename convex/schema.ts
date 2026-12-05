@@ -39,6 +39,10 @@ export default defineSchema({
     ),
     aiModel: v.string(),
     systemPrompt: v.optional(v.string()),
+    // Clerk Billing sync state (set by subscription webhooks).
+    clerkSubscriptionId: v.optional(v.string()),
+    billingPlanSlug: v.optional(v.string()),
+    billingUpdatedAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -186,6 +190,10 @@ export default defineSchema({
     errorMessage: v.optional(v.string()),
     pagesTotal: v.optional(v.number()),
     pagesCrawled: v.optional(v.number()),
+    pagesReady: v.optional(v.number()),
+    // Plan-capped page budget and start time of the current crawl run.
+    maxPages: v.optional(v.number()),
+    crawlStartedAt: v.optional(v.number()),
     chunkCount: v.optional(v.number()),
     ragEntryId: v.optional(v.string()),
     createdAt: v.number(),
