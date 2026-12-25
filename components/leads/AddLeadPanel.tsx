@@ -2,15 +2,13 @@
 
 import { useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
-import { Loader2, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { Overlay } from "@/components/datamatics/Overlay";
+import { ERROR_TEXT, INPUT, TEXTAREA } from "@/components/datamatics/styles";
 import { Button } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
 
-const INPUT_CLASS =
-  "h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
-
-export function AddLeadPanel({ onClose }: { onClose: () => void }) {
+function AddLeadForm({ onClose }: { onClose: () => void }) {
   const createLead = useMutation(api.leads.createOrUpdateLead);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -35,7 +33,7 @@ export function AddLeadPanel({ onClose }: { onClose: () => void }) {
       setError(
         err instanceof ConvexError
           ? String(err.data)
-          : "Could not save lead. Please try again.",
+          : "Couldn't save the lead. Check your connection and try again.",
       );
     } finally {
       setSaving(false);
@@ -43,89 +41,82 @@ export function AddLeadPanel({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="rounded-xl border border-border bg-card p-5"
-    >
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="text-sm font-semibold text-foreground">Add a lead</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            An existing lead with the same email is updated instead of
-            duplicated.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-          aria-label="Close add lead form"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        <label className="space-y-1.5">
-          <span className="text-xs font-medium text-foreground">Name</span>
+    <form onSubmit={handleSubmit}>
+      <div className="grid gap-5 p-5 sm:grid-cols-2">
+        <label className="space-y-2 sm:col-span-2">
+          <span className="signal-label block">Name</span>
           <input
-            className={INPUT_CLASS}
+            className={INPUT}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Jordan Lee"
             maxLength={200}
             autoFocus
           />
         </label>
-        <label className="space-y-1.5">
-          <span className="text-xs font-medium text-foreground">Email</span>
+        <label className="space-y-2">
+          <span className="signal-label block">Email</span>
           <input
-            className={INPUT_CLASS}
+            className={INPUT}
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="jordan@company.com"
             maxLength={320}
           />
         </label>
-        <label className="space-y-1.5">
-          <span className="text-xs font-medium text-foreground">Phone</span>
+        <label className="space-y-2">
+          <span className="signal-label block">Phone</span>
           <input
-            className={INPUT_CLASS}
+            className={INPUT}
             type="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            placeholder="+1 555 0100"
             maxLength={50}
           />
         </label>
+        <label className="space-y-2 sm:col-span-2">
+          <span className="signal-label block">Notes</span>
+          <textarea
+            className={TEXTAREA}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Context for your team"
+            maxLength={5000}
+          />
+        </label>
+        {error && (
+          <p role="alert" className={`${ERROR_TEXT} sm:col-span-2`}>
+            {error}
+          </p>
+        )}
       </div>
-      <label className="mt-3 block space-y-1.5">
-        <span className="text-xs font-medium text-foreground">Notes</span>
-        <textarea
-          className={`${INPUT_CLASS} h-20 resize-none py-2`}
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          placeholder="Context for your team (optional)"
-          maxLength={5000}
-        />
-      </label>
-
-      {error && (
-        <p role="alert" className="mt-3 text-xs text-destructive">
-          {error}
-        </p>
-      )}
-
-      <div className="mt-4 flex justify-end gap-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+      <div className="flex justify-end gap-2 border-t border-border px-5 py-3">
+        <Button type="button" variant="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit" size="sm" disabled={saving} className="gap-1.5">
-          {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          Save lead
+        <Button type="submit" disabled={saving}>
+          {saving ? "Saving" : "Save lead"}
         </Button>
       </div>
     </form>
+  );
+}
+
+export function AddLeadPanel({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
+  return (
+    <Overlay
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      title="Add a lead"
+      description="A lead with the same email is updated, not added twice."
+      className="max-w-lg"
+    >
+      <AddLeadForm onClose={onClose} />
+    </Overlay>
   );
 }

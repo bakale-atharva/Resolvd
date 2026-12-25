@@ -3,17 +3,6 @@
 import { useAuth } from "@clerk/nextjs";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
-import {
-  ArrowLeft,
-  Check,
-  Copy,
-  ImagePlus,
-  Loader2,
-  Plus,
-  ShieldAlert,
-  Trash2,
-  Undo2,
-} from "lucide-react";
 import Link from "next/link";
 import {
   useEffect,
@@ -33,6 +22,12 @@ import {
 } from "@/components/customizer/controls";
 import type { WidgetConfigResult, WidgetDraft } from "@/components/customizer/types";
 import { WidgetPreview } from "@/components/customizer/WidgetPreview";
+import { AdminRequired } from "@/components/dashboard/AdminRequired";
+import { CodeBlock } from "@/components/datamatics/CodeBlock";
+import { PageHeader } from "@/components/datamatics/PageHeader";
+import { PageSkeleton } from "@/components/datamatics/Skeleton";
+import { ERROR_TEXT, HELP_TEXT, TEXTAREA } from "@/components/datamatics/styles";
+import { Tabs } from "@/components/datamatics/Tabs";
 import { Button } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -75,48 +70,20 @@ export default function CustomizerPage() {
   );
 
   if (!isLoaded || currentWorkspace === undefined) {
-    return <PageLoading />;
+    return <PageSkeleton />;
   }
 
   if (!isAdmin) {
     return (
-      <div className="mx-auto max-w-lg py-12">
-        <div className="rounded-xl border border-border bg-card p-8 text-center">
-          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
-            <ShieldAlert className="h-5 w-5" />
-          </div>
-          <h1 className="mt-4 text-lg font-semibold text-foreground">
-            Admin access required
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Only <span className="font-mono text-foreground">org:admin</span>{" "}
-            members can change how the widget looks and behaves.
-          </p>
-          <div className="mt-6">
-            <Link href="/dashboard">
-              <Button variant="outline" size="sm" className="gap-2">
-                <ArrowLeft className="h-4 w-4" />
-                Back to overview
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </div>
+      <AdminRequired>
+        Ask an admin to change how the widget looks and behaves.
+      </AdminRequired>
     );
   }
 
-  if (config === undefined) return <PageLoading />;
+  if (config === undefined) return <PageSkeleton />;
 
   return <CustomizerEditor config={config} />;
-}
-
-function PageLoading() {
-  return (
-    <div className="flex min-h-[50vh] items-center justify-center gap-2.5 text-sm text-muted-foreground">
-      <Loader2 className="h-4 w-4 animate-spin text-primary" />
-      Loading customizer...
-    </div>
-  );
 }
 
 function CustomizerEditor({ config }: { config: WidgetConfigResult }) {
@@ -228,85 +195,58 @@ function CustomizerEditor({ config }: { config: WidgetConfigResult }) {
   }, []);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-foreground">
-            Widget Customizer
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Shape how the chat widget looks and behaves on your site. Changes
-            preview live and go out when you save.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {savedAt && !isDirty && (
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              <Check className="h-3.5 w-3.5 text-primary" />
-              Saved
+    <div className="flex min-h-full flex-col">
+      <PageHeader
+        title="Customizer"
+        description="Changes show in the preview as you make them, and on your site when you save."
+        actions={
+          <>
+            <span role="status" className={HELP_TEXT}>
+              {savedAt && !isDirty && "Saved"}
             </span>
-          )}
-          {isDirty && (
-            <Button variant="ghost" onClick={handleDiscard} disabled={saving} className="gap-1.5">
-              <Undo2 className="h-4 w-4" />
-              Discard
+            {isDirty && (
+              <Button variant="ghost" onClick={handleDiscard} disabled={saving}>
+                Discard changes
+              </Button>
+            )}
+            <Button
+              onClick={handleSave}
+              disabled={!isDirty || saving || uploading}
+            >
+              {saving ? "Saving" : "Save changes"}
             </Button>
-          )}
-          <Button onClick={handleSave} disabled={!isDirty || saving || uploading} className="gap-1.5">
-            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-            Save changes
-          </Button>
-        </div>
-      </div>
-
+          </>
+        }
+      />
       {error && (
-        <div
+        <p
           role="alert"
-          className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm text-destructive"
+          className={cn(ERROR_TEXT, "border-b border-rule px-3 py-3 @3xl/main:px-6")}
         >
           {error}
-        </div>
+        </p>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-[400px_1fr]">
-        {/* Controls */}
-        <div className="overflow-hidden rounded-xl border border-border bg-card xl:max-h-[calc(100vh-13rem)] xl:overflow-y-auto">
-          <div
-            role="tablist"
-            aria-label="Customizer sections"
-            className="sticky top-0 z-10 grid grid-cols-3 border-b border-border bg-card"
-          >
-            {(
-              [
-                ["appearance", "Appearance"],
-                ["behaviour", "Behaviour"],
-                ["install", "Install"],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={panel === key}
-                onClick={() => setPanel(key)}
-                className={cn(
-                  "border-b-2 px-3 py-3 text-sm font-medium transition-colors",
-                  panel === key
-                    ? "border-primary text-foreground"
-                    : "border-transparent text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+      <div className="grid flex-1 @5xl/main:grid-cols-[400px_minmax(0,1fr)]">
+        <div className="min-w-0 border-rule @5xl/main:border-r">
+          <Tabs
+            label="Customizer sections"
+            value={panel}
+            onChange={setPanel}
+            className="px-3 @3xl/main:px-6"
+            options={[
+              { value: "appearance", label: "Appearance" },
+              { value: "behaviour", label: "Behaviour" },
+              { value: "install", label: "Install" },
+            ]}
+          />
 
           {panel === "appearance" && (
             <>
               <Section title="Brand" description="Shown in the widget header.">
                 <div className="flex items-center gap-3">
                   <div
-                    className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg"
+                    className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden"
                     style={{ backgroundColor: draft.primaryColor }}
                   >
                     {previewLogoUrl ? (
@@ -331,14 +271,12 @@ function CustomizerEditor({ config }: { config: WidgetConfigResult }) {
                       size="sm"
                       onClick={() => fileInputRef.current?.click()}
                       disabled={uploading}
-                      className="gap-1.5"
-                    >
-                      {uploading ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <ImagePlus className="h-3.5 w-3.5" />
-                      )}
-                      {previewLogoUrl ? "Replace logo" : "Upload logo"}
+                      >
+                      {uploading
+                        ? "Uploading"
+                        : previewLogoUrl
+                          ? "Replace logo"
+                          : "Upload logo"}
                     </Button>
                     {previewLogoUrl && (
                       <Button
@@ -353,7 +291,7 @@ function CustomizerEditor({ config }: { config: WidgetConfigResult }) {
                     )}
                   </div>
                 </div>
-                <p className="-mt-2 text-[11px] text-muted-foreground">
+                <p className={HELP_TEXT}>
                   Square image, up to 2 MB.
                 </p>
                 <Field label="Title" counter={{ value: draft.title.length, max: WIDGET_LIMITS.titleMax }}>
@@ -433,13 +371,12 @@ function CustomizerEditor({ config }: { config: WidgetConfigResult }) {
 
               <Section title="Branding">
                 <Toggle
-                  label="Hide “Powered by Resolvd”"
+                  label="Hide the Resolvd credit"
                   description={
                     config.canHideBranding
-                      ? "Remove the footer credit from the widget."
-                      : "Available on the Pro and Scale plans."
+                      ? "Removes the line at the bottom of the widget."
+                      : "Included in the Pro and Scale plans."
                   }
-                  badge={config.canHideBranding ? undefined : "Pro"}
                   checked={draft.hideBranding}
                   disabled={!config.canHideBranding}
                   onChange={(v) => update("hideBranding", v)}
@@ -452,7 +389,7 @@ function CustomizerEditor({ config }: { config: WidgetConfigResult }) {
             <>
               <Section
                 title="Proactive message"
-                description="Nudge visitors after they've spent time on the page."
+                description="Speak first once a visitor has been on the page a while."
               >
                 <Toggle
                   label="Show proactive message"
@@ -479,7 +416,7 @@ function CustomizerEditor({ config }: { config: WidgetConfigResult }) {
                       {(id) => (
                         <textarea
                           id={id}
-                          className={cn(INPUT_CLASS, "h-20 resize-none py-2")}
+                          className={cn(TEXTAREA, "resize-none")}
                           value={draft.proactiveMessage}
                           onChange={(e) => update("proactiveMessage", e.target.value)}
                         />
@@ -506,7 +443,7 @@ function CustomizerEditor({ config }: { config: WidgetConfigResult }) {
                 />
                 {draft.leadGateEnabled && (
                   <fieldset className="space-y-2">
-                    <legend className="mb-1 text-xs font-medium text-foreground">
+                    <legend className="signal-label mb-3">
                       Fields to collect
                     </legend>
                     {(["name", "email", "phone"] as const).map((field) => (
@@ -520,13 +457,13 @@ function CustomizerEditor({ config }: { config: WidgetConfigResult }) {
                               [field]: e.target.checked,
                             })
                           }
-                          className="h-4 w-4 rounded border-border accent-primary"
+                          className="size-4 accent-foreground"
                         />
                         {field}
                       </label>
                     ))}
                     {!Object.values(draft.leadGateFields).some(Boolean) && (
-                      <p className="text-[11px] text-destructive">Pick at least one field.</p>
+                      <p className="text-[13px] text-destructive">Pick at least one field.</p>
                     )}
                   </fieldset>
                 )}
@@ -534,11 +471,11 @@ function CustomizerEditor({ config }: { config: WidgetConfigResult }) {
 
               <Section
                 title="Quick FAQs"
-                description="Shown as chips on the widget home. With an answer, it's shown instantly; without one, the question is sent to the AI."
+                description="Shown on the widget's first screen. Leave the answer empty to have the AI reply."
               >
                 <div className="space-y-3">
                   {draft.faqs.map((faq, index) => (
-                    <div key={index} className="space-y-2 rounded-lg border border-border p-3">
+                    <div key={index} className="space-y-2 border-t border-rule pt-3">
                       <div className="flex items-center gap-2">
                         <input
                           aria-label={`FAQ ${index + 1} question`}
@@ -555,8 +492,9 @@ function CustomizerEditor({ config }: { config: WidgetConfigResult }) {
                             )
                           }
                         />
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
                           aria-label={`Remove FAQ ${index + 1}`}
                           onClick={() =>
                             update(
@@ -564,14 +502,13 @@ function CustomizerEditor({ config }: { config: WidgetConfigResult }) {
                               draft.faqs.filter((_, i) => i !== index),
                             )
                           }
-                          className="rounded-md p-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                         >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                          Remove
+                        </Button>
                       </div>
                       <textarea
                         aria-label={`FAQ ${index + 1} answer`}
-                        className={cn(INPUT_CLASS, "h-16 resize-none py-2")}
+                        className={cn(TEXTAREA, "min-h-16 resize-none")}
                         placeholder="Answer (optional)"
                         maxLength={WIDGET_LIMITS.faqAnswerMax}
                         value={faq.answer ?? ""}
@@ -590,14 +527,12 @@ function CustomizerEditor({ config }: { config: WidgetConfigResult }) {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="gap-1.5"
                       onClick={() => update("faqs", [...draft.faqs, { question: "" }])}
                     >
-                      <Plus className="h-3.5 w-3.5" />
-                      Add FAQ
+                      Add question
                     </Button>
                   )}
-                  <p className="text-[11px] tabular-nums text-muted-foreground">
+                  <p className="data text-[11px] text-muted-foreground">
                     {draft.faqs.length} of {WIDGET_LIMITS.faqMax}
                   </p>
                 </div>
@@ -609,7 +544,7 @@ function CustomizerEditor({ config }: { config: WidgetConfigResult }) {
         </div>
 
         {/* Live preview */}
-        <div className="overflow-hidden rounded-xl border border-border bg-card xl:sticky xl:top-0 xl:self-start">
+        <div className="min-w-0 border-t border-rule @5xl/main:sticky @5xl/main:top-0 @5xl/main:h-[calc(100dvh-3rem)] @5xl/main:self-start @5xl/main:border-t-0">
           <WidgetPreview
             workspaceId={config.workspaceId}
             draft={draft}
@@ -627,38 +562,19 @@ function InstallPanel({ workspaceId }: { workspaceId: string }) {
     () => window.location.origin,
     () => "",
   );
-  const [copied, setCopied] = useState(false);
   const snippet = `<script src="${origin}/widget.js" data-workspace-id="${workspaceId}" defer></script>`;
-
-  async function handleCopy() {
-    await navigator.clipboard.writeText(snippet);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
-  }
 
   return (
     <Section
-      title="Embed snippet"
-      description="Paste this before the closing </body> tag on every page that should show the widget. Saved changes apply without touching the snippet."
+      title="Embed code"
+      description="Paste this before the closing </body> tag on every page that should show the widget."
     >
-      <div className="relative">
-        <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg border border-border bg-muted/50 p-3 pr-12 font-mono text-xs leading-relaxed text-foreground">
-          {snippet}
-        </pre>
-        <button
-          type="button"
-          onClick={handleCopy}
-          aria-label="Copy embed snippet"
-          className="absolute right-2 top-2 rounded-md p-1.5 text-muted-foreground hover:bg-background hover:text-foreground"
-        >
-          {copied ? <Check className="h-4 w-4 text-primary" /> : <Copy className="h-4 w-4" />}
-        </button>
-      </div>
+      <CodeBlock code={snippet} label="HTML" />
       <Link
         href={`/demo-host?workspaceId=${workspaceId}`}
-        className="inline-flex text-xs font-medium text-primary hover:underline"
+        className="inline-flex text-sm underline"
       >
-        Try it on the demo host page →
+        Try it on the demo page
       </Link>
     </Section>
   );

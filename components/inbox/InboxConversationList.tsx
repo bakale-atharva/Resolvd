@@ -1,6 +1,12 @@
 "use client";
 
-import { Bot, Inbox, Loader2, UserCheck } from "lucide-react";
+import { useRef } from "react";
+import { Segmented } from "@/components/datamatics/Segmented";
+import { SignalFlash } from "@/components/datamatics/SignalFlash";
+import { Skeleton } from "@/components/datamatics/Skeleton";
+import { StateFrame } from "@/components/datamatics/StateFrame";
+import { useRowKeys } from "@/components/datamatics/useRowKeys";
+import { Button } from "@/components/ui/button";
 import type { Id } from "@/convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
 
@@ -36,7 +42,7 @@ export interface InboxCounts {
 function formatRelativeTime(timestamp: number): string {
   const diffMs = Date.now() - timestamp;
   const diffMin = Math.floor(diffMs / 60_000);
-  if (diffMin < 1) return "Just now";
+  if (diffMin < 1) return "now";
   if (diffMin < 60) return `${diffMin}m`;
   const diffHours = Math.floor(diffMin / 60);
   if (diffHours < 24) return `${diffHours}h`;
@@ -84,59 +90,51 @@ export function InboxConversationList({
   selectedId,
   onSelect,
 }: InboxConversationListProps) {
-  return (
-    <aside className="flex h-full flex-col border-r border-border bg-card">
-      {/* Header & Filter Tabs */}
-      <div className="border-b border-border px-4 pt-4 pb-3">
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="text-base font-semibold tracking-tight text-foreground">
-            Team Inbox
-          </h1>
-          <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs">
-            {(["all", "open", "closed"] as InboxStatusFilter[]).map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => onStatusFilterChange(s)}
-                className={cn(
-                  "rounded px-2 py-0.5 capitalize transition-colors",
-                  statusFilter === s
-                    ? "bg-background font-medium text-foreground shadow-2xs"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-        </div>
+  const listRef = useRef<HTMLDivElement>(null);
+  useRowKeys(listRef);
 
-        <div className="mt-3 grid grid-cols-4 gap-1 rounded-lg border border-border bg-muted/40 p-1">
+  return (
+    <aside className="flex h-full flex-col border-r border-rule">
+      <div className="border-b border-rule">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-5 pb-3">
+          <h1 className="text-[34px] leading-none font-semibold tracking-[-0.035em]">
+            Inbox
+          </h1>
+          <Segmented
+            label="Conversation status"
+            name="inbox-status"
+            value={statusFilter}
+            onChange={onStatusFilterChange}
+            options={[
+              { value: "all", label: "All" },
+              { value: "open", label: "Open" },
+              { value: "closed", label: "Closed" },
+            ]}
+          />
+        </div>
+        <div
+          role="group"
+          aria-label="Filter conversations"
+          className="flex gap-4 overflow-x-auto px-4 [scrollbar-width:none]"
+        >
           {FILTER_TABS.map((tab) => {
-            const count = counts?.[tab.key] ?? 0;
             const active = filter === tab.key;
             return (
               <button
                 key={tab.key}
                 type="button"
+                aria-pressed={active}
                 onClick={() => onFilterChange(tab.key)}
                 className={cn(
-                  "flex items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-xs font-medium transition-colors",
+                  "shrink-0 border-b py-2.5 text-[13px] focus-visible:-outline-offset-2",
                   active
-                    ? "bg-background text-foreground shadow-2xs"
-                    : "text-muted-foreground hover:text-foreground",
+                    ? "border-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground",
                 )}
               >
-                <span className="truncate">{tab.label}</span>
-                <span
-                  className={cn(
-                    "tabular-nums rounded-full px-1.5 py-0.2 text-[10px] font-semibold",
-                    active
-                      ? "bg-primary/10 text-primary"
-                      : "bg-muted text-muted-foreground",
-                  )}
-                >
-                  {count}
+                {tab.label}
+                <span className="data ml-1.5 text-[11px]">
+                  {counts?.[tab.key]}
                 </span>
               </button>
             );
@@ -144,135 +142,108 @@ export function InboxConversationList({
         </div>
       </div>
 
-      {/* Conversation List */}
-      <div className="flex-1 overflow-y-auto divide-y divide-border">
+      <div ref={listRef} className="flex-1 overflow-y-auto">
         {paginationStatus === "LoadingFirstPage" ? (
-          <div className="flex h-40 items-center justify-center text-xs text-muted-foreground">
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            Loading conversations...
+          <div role="status" aria-label="Loading conversations">
+            {[0, 1, 2, 3, 4, 5].map((row) => (
+              <div
+                key={row}
+                className="flex h-[88px] flex-col justify-center gap-3 border-b border-border px-4"
+              >
+                <Skeleton className="w-32" />
+                <Skeleton className="w-full" />
+                <Skeleton className="w-16" />
+              </div>
+            ))}
           </div>
         ) : conversations.length === 0 ? (
-          <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-muted/50 text-muted-foreground">
-              <Inbox className="h-4 w-4" />
-            </div>
-            <p className="mt-3 text-sm font-medium text-foreground">
-              No conversations here
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Visitor messages from your embedded widget will appear here in
-              real time.
-            </p>
+          <div className="p-4">
+            <StateFrame
+              title="No conversations here"
+              body={
+                filter === "all" && statusFilter === "all"
+                  ? "They appear as soon as a visitor writes in your chat widget."
+                  : "Pick another filter to see the rest."
+              }
+            />
           </div>
         ) : (
           <>
             {conversations.map((conv) => {
               const isSelected = conv._id === selectedId;
-              const displayName =
-                conv.visitorName || conv.visitorEmail || "Website Visitor";
-
+              const muted = cn(
+                "group-focus-visible:text-background",
+                isSelected ? "text-background" : "text-muted-foreground",
+              );
               return (
                 <button
                   key={conv._id}
                   type="button"
+                  data-row
+                  aria-current={isSelected ? "true" : undefined}
                   onClick={() => onSelect(conv._id)}
                   className={cn(
-                    "flex w-full flex-col gap-1.5 px-4 py-3.5 text-left transition-colors",
-                    isSelected
-                      ? "bg-accent/70"
-                      : "hover:bg-muted/40",
+                    "group relative flex min-h-[88px] w-full flex-col justify-center gap-1 border-b border-border px-4 py-3 text-left focus-visible:bg-foreground focus-visible:text-background focus-visible:outline-none",
+                    isSelected ? "inverted" : "hover:bg-tile",
                   )}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span
-                        className={cn(
-                          "h-2 w-2 shrink-0 rounded-full",
-                          conv.unreadCount > 0
-                            ? "bg-primary"
-                            : "bg-transparent",
-                        )}
-                        aria-label={
-                          conv.unreadCount > 0 ? "Unread" : undefined
-                        }
-                      />
-                      <span
-                        className={cn(
-                          "truncate text-sm",
-                          conv.unreadCount > 0
-                            ? "font-semibold text-foreground"
-                            : "font-medium text-foreground/90",
-                        )}
-                      >
-                        {displayName}
-                      </span>
-                    </div>
-                    <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                  <SignalFlash
+                    signature={[conv.lastMessageAt, conv.mode, conv.status].join("|")}
+                  />
+                  <span className="flex w-full items-baseline justify-between gap-3">
+                    <span
+                      className={cn(
+                        "truncate text-sm",
+                        conv.unreadCount > 0 && "font-semibold",
+                      )}
+                    >
+                      {conv.visitorName || conv.visitorEmail || "Website visitor"}
+                    </span>
+                    <span className={cn("data shrink-0 text-[11px]", muted)}>
                       {formatRelativeTime(conv.lastMessageAt)}
                     </span>
-                  </div>
-
-                  <p className="line-clamp-1 pl-4 text-xs text-muted-foreground">
-                    {conv.lastMessagePreview || "Started a new conversation"}
-                  </p>
-
-                  <div className="flex items-center justify-between gap-2 pl-4 pt-0.5">
-                    <div className="flex items-center gap-1.5">
+                  </span>
+                  <span className={cn("w-full truncate text-[13px]", muted)}>
+                    {conv.lastMessagePreview || "Started a conversation"}
+                  </span>
+                  <span
+                    className={cn(
+                      "data flex w-full items-center justify-between gap-3 text-[11px]",
+                      muted,
+                    )}
+                  >
+                    <span className="truncate">
+                      {conv.mode === "human" ? "Person" : "AI"}
+                      {conv.status === "closed" && " · Closed"}
+                      {conv.assignee && ` · ${conv.assignee.name}`}
+                    </span>
+                    {conv.unreadCount > 0 && (
                       <span
                         className={cn(
-                          "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium",
-                          conv.mode === "human"
-                            ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
-                            : "bg-secondary text-secondary-foreground",
+                          "shrink-0 group-focus-visible:text-background",
+                          !isSelected && "text-foreground",
                         )}
                       >
-                        {conv.mode === "human" ? (
-                          <UserCheck className="h-2.5 w-2.5" />
-                        ) : (
-                          <Bot className="h-2.5 w-2.5" />
-                        )}
-                        {conv.mode === "human" ? "Human" : "AI"}
-                      </span>
-
-                      {conv.status === "closed" && (
-                        <span className="rounded-full border border-border px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                          Closed
-                        </span>
-                      )}
-
-                      {conv.assignee && (
-                        <span className="max-w-[110px] truncate text-[11px] text-muted-foreground">
-                          · {conv.assignee.name}
-                        </span>
-                      )}
-                    </div>
-
-                    {conv.unreadCount > 0 && (
-                      <span className="tabular-nums rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
-                        {conv.unreadCount}
+                        {conv.unreadCount} unread
                       </span>
                     )}
-                  </div>
+                  </span>
                 </button>
               );
             })}
-
-            {paginationStatus === "CanLoadMore" && (
-              <div className="p-3 text-center">
-                <button
-                  type="button"
+            {(paginationStatus === "CanLoadMore" ||
+              paginationStatus === "LoadingMore") && (
+              <div className="p-4">
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={onLoadMore}
-                  className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                  disabled={paginationStatus === "LoadingMore"}
                 >
-                  Load more conversations
-                </button>
-              </div>
-            )}
-
-            {paginationStatus === "LoadingMore" && (
-              <div className="flex items-center justify-center p-3 text-xs text-muted-foreground">
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                Loading...
+                  {paginationStatus === "LoadingMore"
+                    ? "Loading more"
+                    : "Load more"}
+                </Button>
               </div>
             )}
           </>

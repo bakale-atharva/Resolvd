@@ -1,20 +1,27 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
-import {
-  BookOpen,
-  Edit3,
-  Eye,
-  ImagePlus,
-  Loader2,
-  Plus,
-  Search,
-  Sparkles,
-  Trash2,
-  X,
-} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { QuotaUpgradeBanner } from "@/components/billing/QuotaUpgradeBanner";
+import { formatDay } from "@/components/datamatics/format";
+import { Overlay } from "@/components/datamatics/Overlay";
+import { Segmented } from "@/components/datamatics/Segmented";
+import { SkeletonRows } from "@/components/datamatics/Skeleton";
+import { StateFrame } from "@/components/datamatics/StateFrame";
+import {
+  ERROR_TEXT,
+  GUTTER,
+  HELP_TEXT,
+  INPUT,
+  ROW_ACTION,
+  ROW_MUTED,
+  SELECT,
+  TABLE,
+  TABLE_HEAD,
+  TABLE_ROW,
+  TEXTAREA,
+} from "@/components/datamatics/styles";
+import { useRowKeys } from "@/components/datamatics/useRowKeys";
 import { Button } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -27,7 +34,7 @@ interface ArticleFormState {
   slug: string;
   category: string;
   contentMarkdown: string;
-  coverStorageId?: Id<" _storage" extends never ? never : "_storage"> | null;
+  coverStorageId?: Id<"_storage"> | null;
   coverPreviewUrl?: string | null;
   isPopular: boolean;
   isPublished: boolean;
@@ -44,6 +51,10 @@ const EMPTY_FORM: ArticleFormState = {
   isPublished: true,
 };
 
+const COLUMNS =
+  "grid grid-cols-[minmax(0,1fr)_auto] gap-4 @3xl/main:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_90px_72px_72px]";
+const FROM_MEDIUM = "hidden @3xl/main:block";
+
 export function ArticlesTab() {
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("");
@@ -51,6 +62,8 @@ export function ArticlesTab() {
   const [editorMode, setEditorMode] = useState<"split" | "write" | "preview">(
     "split",
   );
+  const listRef = useRef<HTMLDivElement>(null);
+  useRowKeys(listRef);
   const [form, setForm] = useState<ArticleFormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
@@ -180,118 +193,79 @@ export function ArticlesTab() {
     }
   };
 
+  const limitError = error?.includes("Plan limit reached") ? error : null;
+  const plainError = limitError ? null : error;
+  const filtered = Boolean(search.trim() || selectedCategory);
+
   return (
-    <div className="space-y-6">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-1 flex-wrap items-center gap-3">
-          <div className="relative min-w-[220px] flex-1 max-w-sm">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search articles by title..."
-              className="h-9 w-full rounded-md border border-border bg-background pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-            />
-          </div>
-
-          {categories.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSelectedCategory("")}
-                className={cn(
-                  "rounded-full px-3 py-1 text-xs font-medium transition-colors",
-                  selectedCategory === ""
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-                )}
-              >
-                All
-              </button>
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() =>
-                    setSelectedCategory(selectedCategory === cat ? "" : cat)
-                  }
-                  className={cn(
-                    "rounded-full px-3 py-1 text-xs font-medium transition-colors",
-                    selectedCategory === cat
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-                  )}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <Button onClick={openNew} size="sm" className="gap-1.5">
-          <Plus className="h-4 w-4" />
-          New Article
+    <>
+      <div className={cn("flex flex-wrap items-center gap-2 py-3", GUTTER)}>
+        <input
+          type="search"
+          aria-label="Search articles by title"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search by title"
+          className={cn(INPUT, "w-full @md/main:w-64")}
+        />
+        {(categories.length > 0 || selectedCategory) && (
+          <select
+            aria-label="Category"
+            value={selectedCategory}
+            onChange={(e) => setSelectedCategory(e.target.value)}
+            className={cn(SELECT, "w-auto max-w-56")}
+          >
+            <option value="">All categories</option>
+            {(categories.includes(selectedCategory) || !selectedCategory
+              ? categories
+              : [selectedCategory, ...categories]
+            ).map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+        )}
+        <Button onClick={openNew} className="ml-auto">
+          Write article
         </Button>
       </div>
 
-      {(kbAtLimit || (error && error.includes("Plan limit reached"))) && (
-        <QuotaUpgradeBanner
-          variant="limit"
-          title="Knowledge base limit reached"
-          description={
-            error && error.includes("Plan limit reached")
-              ? error
-              : `Your ${usage?.planName ?? "current"} plan allows up to ${usage?.usage.kbItems.limit ?? 10} articles & documents.`
-          }
-        />
-      )}
-
-      {error && !editorOpen && !error.includes("Plan limit reached") && (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive">
-          {error}
+      {(kbAtLimit || limitError) && (
+        <div className={cn("pb-4", GUTTER)}>
+          <QuotaUpgradeBanner
+            variant="limit"
+            title="Knowledge base limit reached"
+            description={
+              limitError ??
+              `The ${usage?.planName ?? "current"} plan holds ${usage?.usage.kbItems.limit ?? 10} articles and documents.`
+            }
+          />
         </div>
       )}
+      {plainError && !editorOpen && (
+        <p role="alert" className={cn(ERROR_TEXT, "pb-3", GUTTER)}>
+          {plainError}
+        </p>
+      )}
 
-      {/* Editor Panel */}
-      {editorOpen && (
-        <form
-          onSubmit={handleSave}
-          className="rounded-xl border border-border bg-card p-6 space-y-5"
-        >
-          <div className="flex items-center justify-between border-b border-border pb-4">
-            <div>
-              <h2 className="text-base font-semibold text-foreground">
-                {form.articleId ? "Edit Helpdesk Article" : "New Helpdesk Article"}
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Published articles are automatically indexed into your workspace
-                RAG knowledge base.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setEditorOpen(false)}
-              className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"
-              aria-label="Close editor"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
+      <Overlay
+        open={editorOpen}
+        onOpenChange={setEditorOpen}
+        frame="right"
+        title={form.articleId ? "Edit article" : "New article"}
+        description="Published articles appear in the help center, and the AI answers from them."
+        className="sm:max-w-4xl"
+      >
+        <form onSubmit={handleSave} className="space-y-5">
           {error && (
-            <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive">
+            <p role="alert" className={ERROR_TEXT}>
               {error}
-            </div>
+            </p>
           )}
-
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <label className="mb-1.5 block text-xs font-medium text-foreground">
-                Title
-              </label>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <label className="block space-y-2">
+              <span className="signal-label block">Title</span>
               <input
                 type="text"
                 required
@@ -299,15 +273,12 @@ export function ArticlesTab() {
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, title: e.target.value }))
                 }
-                placeholder="e.g., How to configure SSO with Okta"
-                className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground focus:border-primary focus:outline-none"
+                placeholder="How to reset a password"
+                className={INPUT}
               />
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-foreground">
-                Category
-              </label>
+            </label>
+            <label className="block space-y-2">
+              <span className="signal-label block">Category</span>
               <input
                 type="text"
                 value={form.category}
@@ -315,122 +286,100 @@ export function ArticlesTab() {
                   setForm((prev) => ({ ...prev, category: e.target.value }))
                 }
                 placeholder="Getting Started"
-                className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground focus:border-primary focus:outline-none"
+                className={INPUT}
               />
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-foreground">
-                URL Slug{" "}
-                <span className="font-normal text-muted-foreground">
-                  (auto-generated if blank)
-                </span>
-              </label>
+            </label>
+            <label className="block space-y-2">
+              <span className="signal-label block">Address</span>
               <input
                 type="text"
                 value={form.slug}
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, slug: e.target.value }))
                 }
-                placeholder="how-to-configure-sso"
-                className="h-9 w-full rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground focus:border-primary focus:outline-none"
+                placeholder="Made from the title if left empty"
+                className={INPUT}
               />
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-foreground">
-                Cover Image
-              </label>
-              <div className="flex items-center gap-2">
+            </label>
+            <div className="space-y-2">
+              <span className="signal-label block">Cover image</span>
+              <div className="flex flex-wrap items-center gap-2">
                 <input
                   ref={fileInputRef}
                   type="file"
                   accept="image/*"
+                  aria-label="Cover image file"
                   className="hidden"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (file) void handleCoverUpload(file);
                   }}
                 />
+                {form.coverPreviewUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={form.coverPreviewUrl}
+                    alt="Cover preview"
+                    className="h-9 w-14 border border-rule object-cover"
+                  />
+                )}
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
                   disabled={uploadingCover}
                   onClick={() => fileInputRef.current?.click()}
-                  className="gap-1.5"
                 >
-                  {uploadingCover ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <ImagePlus className="h-3.5 w-3.5" />
-                  )}
-                  {form.coverPreviewUrl ? "Replace cover" : "Upload cover"}
+                  {uploadingCover
+                    ? "Uploading"
+                    : form.coverPreviewUrl
+                      ? "Replace"
+                      : "Upload"}
                 </Button>
                 {form.coverPreviewUrl && (
-                  <>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={form.coverPreviewUrl}
-                      alt="Cover preview"
-                      className="h-9 w-14 rounded-md border border-border object-cover"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setForm((prev) => ({
-                          ...prev,
-                          coverStorageId: null,
-                          coverPreviewUrl: null,
-                        }))
-                      }
-                      className="text-xs text-muted-foreground hover:text-destructive"
-                    >
-                      Remove
-                    </button>
-                  </>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() =>
+                      setForm((prev) => ({
+                        ...prev,
+                        coverStorageId: null,
+                        coverPreviewUrl: null,
+                      }))
+                    }
+                  >
+                    Remove
+                  </Button>
                 )}
               </div>
             </div>
           </div>
 
-          {/* Markdown Editor & Live Preview */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-foreground">
-                Content (Markdown)
-              </label>
-              <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs">
-                {(["split", "write", "preview"] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => setEditorMode(mode)}
-                    className={cn(
-                      "rounded px-2.5 py-1 capitalize transition-colors",
-                      editorMode === mode
-                        ? "bg-card font-medium text-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {mode}
-                  </button>
-                ))}
-              </div>
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <span className="signal-label">Content in Markdown</span>
+              <Segmented
+                label="Editor view"
+                name="article-editor-view"
+                value={editorMode}
+                onChange={setEditorMode}
+                options={[
+                  { value: "split", label: "Split" },
+                  { value: "write", label: "Write" },
+                  { value: "preview", label: "Preview" },
+                ]}
+              />
             </div>
-
             <div
               className={cn(
                 "grid gap-4",
-                editorMode === "split" ? "lg:grid-cols-2" : "grid-cols-1",
+                editorMode === "split" && "lg:grid-cols-2",
               )}
             >
               {editorMode !== "preview" && (
                 <textarea
                   required
-                  rows={12}
+                  rows={14}
+                  aria-label="Content in Markdown"
                   value={form.contentMarkdown}
                   onChange={(e) =>
                     setForm((prev) => ({
@@ -438,177 +387,145 @@ export function ArticlesTab() {
                       contentMarkdown: e.target.value,
                     }))
                   }
-                  placeholder="## Overview&#10;Write clear, helpful documentation in Markdown..."
-                  className="w-full rounded-lg border border-border bg-background p-3 font-mono text-xs leading-relaxed text-foreground focus:border-primary focus:outline-none"
+                  className={cn(TEXTAREA, "font-mono text-[13px]")}
                 />
               )}
-
               {editorMode !== "write" && (
-                <div className="min-h-[260px] rounded-lg border border-border bg-background p-4 overflow-y-auto max-h-[340px]">
-                  <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                    <Eye className="h-3 w-3" />
-                    Live Preview
-                  </div>
+                <div className="max-h-[380px] min-h-[260px] overflow-y-auto border border-rule p-4">
                   <MarkdownPreview content={form.contentMarkdown} />
                 </div>
               )}
             </div>
           </div>
 
-          {/* Toggles & Actions */}
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
-            <div className="flex flex-wrap items-center gap-6">
-              <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.isPublished}
-                  onChange={(e) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      isPublished: e.target.checked,
-                    }))
-                  }
-                  className="h-4 w-4 rounded border-border accent-primary"
-                />
-                <span>Published (visible in Help Center & AI)</span>
-              </label>
-
-              <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.isPopular}
-                  onChange={(e) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      isPopular: e.target.checked,
-                    }))
-                  }
-                  className="h-4 w-4 rounded border-border accent-primary"
-                />
-                <span>Mark as Popular</span>
-              </label>
-            </div>
-
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-rule pt-5">
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={form.isPublished}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    isPublished: e.target.checked,
+                  }))
+                }
+                className="size-4 accent-foreground"
+              />
+              Published
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={form.isPopular}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, isPopular: e.target.checked }))
+                }
+                className="size-4 accent-foreground"
+              />
+              Show under popular articles
+            </label>
+            <div className="ml-auto flex gap-2">
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
                 onClick={() => setEditorOpen(false)}
               >
                 Cancel
               </Button>
-              <Button type="submit" size="sm" disabled={saving}>
-                {saving && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-                {form.articleId ? "Save Changes" : "Create Article"}
+              <Button type="submit" disabled={saving}>
+                {saving
+                  ? "Saving"
+                  : form.articleId
+                    ? "Save changes"
+                    : "Create article"}
               </Button>
             </div>
           </div>
         </form>
-      )}
+      </Overlay>
 
-      {/* Articles List */}
-      <div className="rounded-xl border border-border bg-card">
-        {articles === undefined ? (
-          <div className="flex items-center gap-2 p-8 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin text-primary" />
-            <span>Loading articles...</span>
+      {articles === undefined ? (
+        <SkeletonRows
+          rows={5}
+          className={cn(COLUMNS, "h-11")}
+          columns={["w-48", cn("w-24", FROM_MEDIUM), "w-14", cn("w-12", FROM_MEDIUM), cn("w-12", FROM_MEDIUM)]}
+        />
+      ) : articles.length === 0 ? (
+        <div className={cn("py-6", GUTTER)}>
+          <StateFrame
+            title={filtered ? "No articles match" : "No articles yet"}
+            body={
+              filtered
+                ? "Try another word or category."
+                : "Write the answer to a question customers often ask. The AI can use it as soon as it is published."
+            }
+            action={
+              !filtered && <Button onClick={openNew}>Write article</Button>
+            }
+          />
+        </div>
+      ) : (
+        <div className={cn(TABLE, "border-t border-rule")}>
+          <div className={cn(TABLE_HEAD, COLUMNS)}>
+            <span>Title</span>
+            <span className={FROM_MEDIUM}>Category</span>
+            <span className={FROM_MEDIUM}>State</span>
+            <span className={FROM_MEDIUM}>Updated</span>
+            <span className="sr-only">Actions</span>
           </div>
-        ) : articles.length === 0 ? (
-          <div className="p-10 text-center">
-            <BookOpen className="mx-auto h-8 w-8 text-muted-foreground/60" />
-            <h3 className="mt-3 text-sm font-semibold text-foreground">
-              No helpdesk articles yet
-            </h3>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Create your first article to power the Help Center and AI support
-              citations.
-            </p>
-            <Button onClick={openNew} size="sm" className="mt-4 gap-1.5">
-              <Plus className="h-4 w-4" />
-              Create Article
-            </Button>
-          </div>
-        ) : (
-          <div className="divide-y divide-border">
+          <div ref={listRef} role="list" aria-label="Articles">
             {articles.map((article) => (
               <div
                 key={article._id}
-                className="flex flex-wrap items-center justify-between gap-4 px-6 py-4"
+                role="listitem"
+                className={cn(TABLE_ROW, COLUMNS, "min-h-11 py-1.5")}
               >
-                <div className="flex min-w-0 items-center gap-4">
-                  {article.coverUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={article.coverUrl}
-                      alt={article.title}
-                      className="h-12 w-16 shrink-0 rounded-md border border-border object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-md border border-border bg-muted/40 text-muted-foreground">
-                      <BookOpen className="h-4 w-4" />
-                    </div>
-                  )}
-
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-sm font-semibold text-foreground">
-                        {article.title}
-                      </span>
-                      <span
-                        className={cn(
-                          "rounded-full px-2 py-0.5 text-[11px] font-medium",
-                          article.isPublished
-                            ? "bg-accent text-accent-foreground"
-                            : "bg-secondary text-secondary-foreground",
-                        )}
-                      >
-                        {article.isPublished ? "Published" : "Draft"}
-                      </span>
-                      {article.isPopular && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
-                          <Sparkles className="h-2.5 w-2.5" />
-                          Popular
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                      <span>{article.category}</span>
-                      <span className="font-mono text-[11px]">
-                        /{article.slug}
-                      </span>
-                      <span className="tabular-nums">
-                        Updated {new Date(article.updatedAt).toLocaleDateString()}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => openEdit(article)}
-                    className="gap-1.5"
+                <button
+                  type="button"
+                  data-row
+                  onClick={() => openEdit(article)}
+                  className={cn(ROW_ACTION, "min-w-0")}
+                >
+                  <span className="block truncate text-sm">
+                    {article.title}
+                  </span>
+                  <span
+                    className={cn("data block truncate text-[11px]", ROW_MUTED)}
                   >
-                    <Edit3 className="h-3.5 w-3.5" />
-                    Edit
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void handleDelete(article._id)}
-                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    aria-label={`Delete ${article.title}`}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
+                    /{article.slug}
+                    {article.isPopular && " · popular"}
+                  </span>
+                </button>
+                <span
+                  className={cn("truncate text-[13px]", ROW_MUTED, FROM_MEDIUM)}
+                >
+                  {article.category}
+                </span>
+                <span className={cn("text-[13px]", FROM_MEDIUM)}>
+                  {article.isPublished ? "Published" : "Draft"}
+                </span>
+                <span
+                  className={cn("data text-[12px]", ROW_MUTED, FROM_MEDIUM)}
+                >
+                  {formatDay(article.updatedAt)}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void handleDelete(article._id)}
+                  aria-label={`Delete ${article.title}`}
+                  className="relative z-10 text-destructive hover:text-destructive"
+                >
+                  Delete
+                </Button>
               </div>
             ))}
           </div>
-        )}
-      </div>
-    </div>
+          <p className={cn(HELP_TEXT, "pt-3", GUTTER)}>
+            Open an article to edit it.
+          </p>
+        </div>
+      )}
+    </>
   );
 }

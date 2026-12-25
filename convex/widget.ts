@@ -265,6 +265,14 @@ export const startOrResumeVisitorSession = mutation({
   },
 });
 
+/**
+ * Clerk falls back to the email address when a teammate has no name set.
+ * Visitors must never see it, so an email is treated as no name.
+ */
+function visitorSafeName(name: string | undefined): string | undefined {
+  return name?.includes("@") ? undefined : name;
+}
+
 export const getWidgetConversationStatus = query({
   args: {
     workspaceId: v.id("workspaces"),
@@ -291,7 +299,7 @@ export const getWidgetConversationStatus = query({
             .eq("clerkUserId", conversation.assignedToUserId!),
         )
         .unique();
-      assignedAgentName = membership?.name ?? null;
+      assignedAgentName = visitorSafeName(membership?.name) ?? null;
     }
 
     return {
@@ -453,7 +461,14 @@ export const listWidgetMessages = query({
       streamArgs: args.streamArgs,
     });
 
-    return { ...paginated, streams };
+    return {
+      ...paginated,
+      page: paginated.page.map((message) => ({
+        ...message,
+        agentName: visitorSafeName(message.agentName),
+      })),
+      streams,
+    };
   },
 });
 

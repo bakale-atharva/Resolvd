@@ -1,10 +1,11 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
+import { Segmented } from "@/components/datamatics/Segmented";
+import { INPUT } from "@/components/datamatics/styles";
 import { cn } from "@/lib/utils";
 
-export const INPUT_CLASS =
-  "h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50";
+export const INPUT_CLASS = INPUT;
 
 export function Section({
   title,
@@ -16,11 +17,13 @@ export function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="space-y-4 border-b border-border px-5 py-5 last:border-b-0">
+    <section className="space-y-5 border-b border-rule px-3 py-6 @3xl/main:px-6">
       <div>
-        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+        <h2 className="text-[17px] leading-6 font-semibold tracking-[-0.02em]">
+          {title}
+        </h2>
         {description && (
-          <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
+          <p className="mt-1 text-[13px] leading-5 text-muted-foreground">{description}</p>
         )}
       </div>
       {children}
@@ -41,15 +44,15 @@ export function Field({
 }) {
   const id = useId();
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <div className="flex items-baseline justify-between gap-2">
-        <label htmlFor={id} className="text-xs font-medium text-foreground">
+        <label htmlFor={id} className="signal-label">
           {label}
         </label>
         {counter && (
           <span
             className={cn(
-              "text-[11px] tabular-nums",
+              "data text-[11px]",
               counter.value > counter.max
                 ? "text-destructive"
                 : "text-muted-foreground",
@@ -60,7 +63,7 @@ export function Field({
         )}
       </div>
       {children(id)}
-      {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
+      {hint && <p className="text-[13px] leading-5 text-muted-foreground">{hint}</p>}
     </div>
   );
 }
@@ -86,7 +89,7 @@ export function ColorField({
             aria-label={`${label} picker`}
             value={valid ? value : "#000000"}
             onChange={(e) => onChange(e.target.value)}
-            className="h-9 w-10 shrink-0 cursor-pointer rounded-md border border-border bg-background p-1"
+            className="h-9 w-10 shrink-0 cursor-pointer border border-input bg-popover p-1"
           />
           <input
             id={id}
@@ -129,9 +132,9 @@ export function RangeField({
             max={max}
             value={value}
             onChange={(e) => onChange(Number(e.target.value))}
-            className="h-1.5 flex-1 cursor-pointer accent-primary"
+            className="h-1.5 flex-1 cursor-pointer accent-foreground"
           />
-          <span className="w-12 text-right text-xs tabular-nums text-muted-foreground">
+          <span className="data w-12 text-right text-[12px]">
             {value}
             {unit}
           </span>
@@ -146,14 +149,12 @@ export function Toggle({
   description,
   checked,
   disabled,
-  badge,
   onChange,
 }: {
   label: string;
   description?: string;
   checked: boolean;
   disabled?: boolean;
-  badge?: string;
   onChange: (checked: boolean) => void;
 }) {
   const id = useId();
@@ -163,16 +164,11 @@ export function Toggle({
         <label
           htmlFor={id}
           className={cn(
-            "flex items-center gap-2 text-sm font-medium text-foreground",
+            "text-sm",
             disabled && "opacity-60",
           )}
         >
           {label}
-          {badge && (
-            <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-medium text-accent-foreground">
-              {badge}
-            </span>
-          )}
         </label>
         {description && (
           <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
@@ -186,14 +182,16 @@ export function Toggle({
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cn(
-          "relative mt-0.5 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
-          checked ? "bg-primary" : "bg-muted-foreground/25",
+          "mt-0.5 inline-flex h-5 w-9 shrink-0 cursor-pointer items-center border transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+          checked ? "border-foreground bg-foreground" : "border-input",
         )}
       >
         <span
           className={cn(
-            "inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform",
-            checked ? "translate-x-[18px]" : "translate-x-0.5",
+            "inline-block size-3 transition-transform",
+            checked
+              ? "translate-x-[19px] bg-background"
+              : "translate-x-[3px] bg-foreground",
           )}
         />
       </button>
@@ -213,32 +211,15 @@ export function SegmentedControl<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="space-y-1.5">
-      <span className="text-xs font-medium text-foreground">{label}</span>
-      <div
-        role="radiogroup"
-        aria-label={label}
-        className="grid rounded-md border border-border bg-muted/50 p-0.5"
-        style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
-      >
-        {options.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={value === option.value}
-            onClick={() => onChange(option.value)}
-            className={cn(
-              "rounded-[5px] px-3 py-1.5 text-xs font-medium transition-colors",
-              value === option.value
-                ? "bg-card text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
+    <div className="space-y-2">
+      <span className="signal-label block">{label}</span>
+      <Segmented
+        label={label}
+        name={`customizer-${label}`}
+        value={value}
+        options={options}
+        onChange={onChange}
+      />
     </div>
   );
 }

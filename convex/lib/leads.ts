@@ -1,6 +1,8 @@
+import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { syncLeadInsert, syncLeadUpdate } from "./aggregates";
+import { findLeadProblem } from "./leadRules";
 
 export type LeadSource = Doc<"leads">["source"];
 export type LeadStatus = Doc<"leads">["status"];
@@ -10,6 +12,33 @@ export interface LeadContactInput {
   email?: string;
   phone?: string;
 }
+
+export type LeadDetails = Pick<
+  Doc<"leads">,
+  | "service"
+  | "fitScore"
+  | "category"
+  | "website"
+  | "address"
+  | "reason"
+  | "firstLine"
+  | "contactRoute"
+  | "foundOn"
+  | "postUrl"
+  | "author"
+>;
+
+const DETAIL_TEXT_KEYS = [
+  "service",
+  "category",
+  "website",
+  "address",
+  "reason",
+  "firstLine",
+  "contactRoute",
+  "postUrl",
+  "author",
+] as const;
 
 function clean(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
@@ -26,8 +55,38 @@ export function normalizeLeadContact(input: LeadContactInput) {
   };
 }
 
-export function buildLeadSearchText(lead: LeadContactInput): string {
-  return [lead.name, lead.email, lead.phone]
+/**
+ * Trims lead details and drops blank ones, so an empty value never overwrites
+ * a stored one. Throws a `ConvexError` when a value is invalid.
+ */
+export function normalizeLeadDetails(input: LeadDetails): LeadDetails {
+  const problem = findLeadProblem(input);
+  if (problem) throw new ConvexError(problem);
+
+  const details: LeadDetails = {};
+  for (const key of DETAIL_TEXT_KEYS) {
+    const value = clean(input[key]);
+    if (value !== undefined) details[key] = value;
+  }
+  if (input.fitScore !== undefined) details.fitScore = input.fitScore;
+  if (input.foundOn !== undefined) details.foundOn = input.foundOn;
+  return details;
+}
+
+export function buildLeadSearchText(
+  lead: LeadContactInput &
+    Pick<LeadDetails, "service" | "category" | "website" | "address">,
+): string {
+  return [
+    lead.name,
+    lead.email,
+    lead.phone,
+    lead.service,
+    lead.category,
+    // Without the prefix, so "https" or "www" does not match every lead.
+    lead.website?.trim().replace(/^https?:\/\/(www\.)?/i, ""),
+    lead.address,
+  ]
     .filter((part): part is string => Boolean(part && part.trim()))
     .join(" ")
     .toLowerCase();
@@ -47,10 +106,12 @@ export async function upsertLead(
     conversationId?: Id<"conversations">;
     source: LeadSource;
     contact: LeadContactInput;
+    details?: LeadDetails;
     notes?: string;
   },
 ): Promise<Id<"leads">> {
   const contact = normalizeLeadContact(args.contact);
+  const details = normalizeLeadDetails(args.details ?? {});
   const now = Date.now();
 
   let existing: Doc<"leads"> | null = null;
@@ -78,6 +139,8 @@ export async function upsertLead(
 
   if (existing) {
     const merged = {
+      ...existing,
+      ...details,
       name: contact.name ?? existing.name,
       email: contact.email ?? existing.email,
       phone: contact.phone ?? existing.phone,
@@ -89,6 +152,7 @@ export async function upsertLead(
       ...(args.conversationId && !existing.conversationId
         ? { conversationId: args.conversationId }
         : {}),
+      ...details,
       ...(args.notes !== undefined ? { notes: args.notes } : {}),
       searchText: buildLeadSearchText(merged),
       updatedAt: now,
@@ -105,10 +169,11 @@ export async function upsertLead(
       ...(contact.name ? { name: contact.name } : {}),
       ...(contact.email ? { email: contact.email } : {}),
       ...(contact.phone ? { phone: contact.phone } : {}),
+      ...details,
       ...(args.notes ? { notes: args.notes } : {}),
       source: args.source,
       status: "new",
-      searchText: buildLeadSearchText(contact),
+      searchText: buildLeadSearchText({ ...contact, ...details }),
       createdAt: now,
       updatedAt: now,
     });

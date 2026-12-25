@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as activity from "../activity.js";
 import type * as agent from "../agent.js";
 import type * as articles from "../articles.js";
 import type * as billing from "../billing.js";
@@ -20,6 +21,7 @@ import type * as inbox from "../inbox.js";
 import type * as leads from "../leads.js";
 import type * as lib_aggregates from "../lib/aggregates.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_leadRules from "../lib/leadRules.js";
 import type * as lib_leads from "../lib/leads.js";
 import type * as lib_plans from "../lib/plans.js";
 import type * as lib_quota from "../lib/quota.js";
@@ -41,6 +43,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  activity: typeof activity;
   agent: typeof agent;
   articles: typeof articles;
   billing: typeof billing;
@@ -53,6 +56,7 @@ declare const fullApi: ApiFromModules<{
   leads: typeof leads;
   "lib/aggregates": typeof lib_aggregates;
   "lib/auth": typeof lib_auth;
+  "lib/leadRules": typeof lib_leadRules;
   "lib/leads": typeof lib_leads;
   "lib/plans": typeof lib_plans;
   "lib/quota": typeof lib_quota;

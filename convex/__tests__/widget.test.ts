@@ -41,7 +41,9 @@ describe("Public Widget & Help Center", () => {
     });
     expect(config).not.toBeNull();
     expect(config?.workspaceName).toBe("Acme Support");
-    expect(config?.primaryColor).toBe("#14532d");
+    expect(config?.primaryColor).toBe("#000000");
+    expect(config?.textColor).toBe("#000000");
+    expect(config?.borderRadius).toBe(0);
 
     // Create 1 published and 1 draft article
     await admin.mutation(api.articles.createArticle, {
@@ -137,5 +139,48 @@ describe("Public Widget & Help Center", () => {
         visitorSessionId: "wrong_visitor",
       }),
     ).rejects.toThrow(/Conversation not found/);
+  });
+
+  it("never shows a visitor the email of a teammate who has no name set", async () => {
+    const t = convexTest(schema, modules);
+    registerAgent(t, "agent");
+    registerRateLimiter(t, "rateLimiter");
+    registerAggregate(t, "articlesByWorkspace");
+    registerAggregate(t, "kbSourcesByType");
+    registerAggregate(t, "conversationsByUnread");
+    registerAggregate(t, "conversationsByAssignee");
+    registerAggregate(t, "leadsByStatus");
+
+    const nameless = { ...asOrgAdmin("admin_9", "org_widget_9"), name: undefined };
+    const admin = t.withIdentity(nameless);
+    const workspaceId = await admin.mutation(api.workspaces.provisionWorkspace, {
+      name: "Acme Support",
+    });
+    const session = await t.mutation(api.widget.startOrResumeVisitorSession, {
+      workspaceId,
+      visitorSessionId: "visitor_9",
+    });
+    await admin.mutation(api.inbox.sendAgentReply, {
+      conversationId: session.conversationId,
+      body: "Hello from the team",
+    });
+
+    const status = await t.query(api.widget.getWidgetConversationStatus, {
+      workspaceId,
+      conversationId: session.conversationId,
+      visitorSessionId: "visitor_9",
+    });
+    expect(status?.mode).toBe("human");
+    expect(status?.assignedAgentName).toBeNull();
+
+    const messages = await t.query(api.widget.listWidgetMessages, {
+      workspaceId,
+      threadId: session.threadId,
+      visitorSessionId: "visitor_9",
+      paginationOpts: { numItems: 10, cursor: null },
+      streamArgs: { kind: "list", startOrder: 0 },
+    });
+    expect(messages.page).toHaveLength(1);
+    expect(JSON.stringify(messages.page)).not.toContain("admin_9@example.com");
   });
 });

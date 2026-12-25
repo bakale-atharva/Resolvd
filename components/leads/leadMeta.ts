@@ -1,3 +1,4 @@
+import type { Stage } from "@/components/datamatics/StageGauge";
 import type { Doc } from "@/convex/_generated/dataModel";
 
 export type Lead = Doc<"leads">;
@@ -15,33 +16,24 @@ export const LEAD_SOURCES: { value: LeadSource; label: string }[] = [
   { value: "chat", label: "Chat" },
   { value: "proactive", label: "Proactive" },
   { value: "manual", label: "Manual" },
+  { value: "import", label: "CSV import" },
 ];
 
-export const STATUS_STYLES: Record<LeadStatus, string> = {
-  new: "bg-primary/10 text-primary border-primary/20",
-  contacted:
-    "bg-amber-500/10 text-amber-700 border-amber-500/25 dark:text-amber-400",
-  closed: "bg-muted text-muted-foreground border-border",
+export const STATUS_STAGES: Record<LeadStatus, Stage> = {
+  new: "unstarted",
+  contacted: "started",
+  closed: "completed",
 };
 
 export function sourceLabel(source: LeadSource): string {
   return LEAD_SOURCES.find((s) => s.value === source)?.label ?? source;
 }
 
-export function formatLeadDate(timestamp: number): string {
-  const diffMin = Math.floor((Date.now() - timestamp) / 60_000);
-  if (diffMin < 1) return "Just now";
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) return `${diffHours}h ago`;
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 7) return `${diffDays}d ago`;
-  return new Date(timestamp).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year:
-      new Date(timestamp).getFullYear() === new Date().getFullYear()
-        ? undefined
-        : "numeric",
-  });
+export function leadTitle(lead: Lead): string {
+  return lead.name ?? lead.email ?? "Unnamed visitor";
+}
+
+/** Lead details can come from a file, so only web addresses become links. */
+export function webHref(value: string | undefined): string | undefined {
+  return value && /^https?:\/\//i.test(value) ? value : undefined;
 }

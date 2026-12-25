@@ -21,14 +21,14 @@ function renderInline(text: string): ReactNode[] {
       parts.push(
         <code
           key={key++}
-          className="rounded bg-muted px-1.5 py-0.5 font-mono text-[12px] text-foreground"
+          className="bg-muted px-1.5 py-0.5 font-mono text-[0.88em]"
         >
           {token.slice(1, -1)}
         </code>,
       );
     } else if (token.startsWith("**") && token.endsWith("**")) {
       parts.push(
-        <strong key={key++} className="font-semibold text-foreground">
+        <strong key={key++} className="font-semibold">
           {token.slice(2, -2)}
         </strong>,
       );
@@ -45,7 +45,7 @@ function renderInline(text: string): ReactNode[] {
           href={match[3]}
           target="_blank"
           rel="noopener noreferrer"
-          className="font-medium text-primary underline underline-offset-4 hover:opacity-80"
+          className="underline"
         >
           {match[2]}
         </a>,
@@ -65,8 +65,8 @@ function renderInline(text: string): ReactNode[] {
 export function MarkdownPreview({ content }: { content: string }) {
   if (!content.trim()) {
     return (
-      <p className="text-sm italic text-muted-foreground">
-        Nothing to preview yet. Start writing markdown on the left.
+      <p className="text-sm text-muted-foreground">
+        Nothing to preview yet.
       </p>
     );
   }
@@ -91,7 +91,7 @@ export function MarkdownPreview({ content }: { content: string }) {
       blocks.push(
         <pre
           key={key++}
-          className="overflow-x-auto rounded-lg border border-border bg-muted/60 p-3 font-mono text-xs leading-relaxed text-foreground"
+          className="overflow-x-auto border border-border bg-muted p-3 font-mono text-xs leading-6"
         >
           <code>{codeLines.join("\n")}</code>
         </pre>,
@@ -106,12 +106,12 @@ export function MarkdownPreview({ content }: { content: string }) {
       const text = headingMatch[2];
       const headingClass =
         level === 1
-          ? "text-xl font-semibold tracking-tight text-foreground mt-4 first:mt-0"
+          ? "text-xl font-semibold tracking-[-0.02em] mt-4 first:mt-0"
           : level === 2
-            ? "text-lg font-semibold tracking-tight text-foreground mt-4 first:mt-0"
+            ? "text-lg font-semibold tracking-[-0.02em] mt-4 first:mt-0"
             : level === 3
-              ? "text-base font-semibold text-foreground mt-3 first:mt-0"
-              : "text-sm font-semibold text-foreground mt-3 first:mt-0";
+              ? "text-base font-semibold mt-3 first:mt-0"
+              : "text-sm font-semibold mt-3 first:mt-0";
       blocks.push(
         <div key={key++} className={headingClass}>
           {renderInline(text)}
@@ -129,7 +129,7 @@ export function MarkdownPreview({ content }: { content: string }) {
         i++;
       }
       blocks.push(
-        <ul key={key++} className="list-disc space-y-1 pl-5 text-sm text-foreground/90">
+        <ul key={key++} className="list-disc space-y-1 pl-5">
           {items.map((item, idx) => (
             <li key={idx}>{renderInline(item)}</li>
           ))}
@@ -146,7 +146,7 @@ export function MarkdownPreview({ content }: { content: string }) {
         i++;
       }
       blocks.push(
-        <ol key={key++} className="list-decimal space-y-1 pl-5 text-sm text-foreground/90">
+        <ol key={key++} className="list-decimal space-y-1 pl-5">
           {items.map((item, idx) => (
             <li key={idx}>{renderInline(item)}</li>
           ))}
@@ -160,7 +160,7 @@ export function MarkdownPreview({ content }: { content: string }) {
       blocks.push(
         <blockquote
           key={key++}
-          className="border-l-2 border-primary/50 pl-3 text-sm italic text-muted-foreground"
+          className="border-l border-current pl-3"
         >
           {renderInline(line.trim().slice(2))}
         </blockquote>,
@@ -188,11 +188,15 @@ export function MarkdownPreview({ content }: { content: string }) {
     }
 
     blocks.push(
-      <p key={key++} className="text-sm leading-relaxed text-foreground/90">
+      <p key={key++} className="break-words">
         {renderInline(paraLines.join(" "))}
       </p>,
     );
   }
 
-  return <div className="space-y-3">{blocks}</div>;
+  return (
+    <div className="max-w-[72ch] space-y-3 text-[14.5px] leading-[1.7]">
+      {blocks}
+    </div>
+  );
 }

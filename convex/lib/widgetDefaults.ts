@@ -8,10 +8,10 @@ export type WidgetSettings = Omit<
 /** Default widget appearance & behaviour for a freshly provisioned workspace. */
 export function defaultWidgetSettings(workspaceName: string): WidgetSettings {
   return {
-    primaryColor: "#14532d",
+    primaryColor: "#000000",
     backgroundColor: "#ffffff",
-    textColor: "#111827",
-    borderRadius: 16,
+    textColor: "#000000",
+    borderRadius: 0,
     marginBottom: 20,
     marginSide: 20,
     position: "bottom-right",

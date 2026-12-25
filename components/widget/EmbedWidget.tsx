@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { BookOpen, Home, Loader2, MessageSquare, X } from "lucide-react";
+import { X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -10,10 +10,13 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
 } from "react";
 import { ResolvdLogoMark } from "@/components/brand/ResolvdLogo";
+import { Skeleton } from "@/components/datamatics/Skeleton";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { cn } from "@/lib/utils";
 import { WidgetChatView } from "./WidgetChatView";
 import { WidgetHelpView } from "./WidgetHelpView";
 import { WidgetHomeView } from "./WidgetHomeView";
@@ -57,6 +60,35 @@ function getIsEmbeddedSnapshot(): boolean {
   } catch {
     return true;
   }
+}
+
+const TABS = [
+  { id: "home", label: "Home" },
+  { id: "chat", label: "Chat" },
+  { id: "help", label: "Help" },
+] as const;
+
+/**
+ * Points the design tokens at the workspace's own colours. Greys are steps
+ * between its text and background, so any pair of colours stays consistent.
+ */
+function widgetTokens(config: PublicWidgetConfig): CSSProperties {
+  const grey = (percent: number) =>
+    `color-mix(in srgb, ${config.textColor} ${percent}%, ${config.backgroundColor})`;
+  return {
+    "--background": config.backgroundColor,
+    "--foreground": config.textColor,
+    "--popover": config.backgroundColor,
+    "--primary": config.primaryColor,
+    "--primary-foreground": "#ffffff",
+    "--muted-foreground": grey(68),
+    "--muted": grey(6),
+    "--tile": grey(4),
+    "--border": grey(12),
+    "--rule": grey(22),
+    "--input": grey(46),
+    "--ring": config.textColor,
+  } as CSSProperties;
 }
 
 export function EmbedWidget({ workspaceId }: { workspaceId: Id<"workspaces"> }) {
@@ -214,20 +246,22 @@ export function EmbedWidget({ workspaceId }: { workspaceId: Id<"workspaces"> }) 
 
   if (config === undefined) {
     return (
-      <div className="flex h-dvh w-full items-center justify-center bg-neutral-50 text-xs text-neutral-500">
-        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-        Loading support widget...
+      <div role="status" aria-label="Loading chat" className="h-dvh w-full p-5">
+        <Skeleton className="h-5 w-40" />
+        <Skeleton className="mt-10 h-9 w-full" />
+        <Skeleton className="mt-6 w-2/3" />
+        <Skeleton className="mt-3 w-1/2" />
       </div>
     );
   }
 
   if (config === null) {
     return (
-      <div className="flex h-dvh w-full flex-col items-center justify-center bg-neutral-50 p-6 text-center">
-        <p className="text-sm font-semibold text-neutral-900">
-          Widget unavailable
+      <div className="flex h-dvh w-full flex-col justify-center p-6">
+        <p className="text-[17px] leading-6 font-semibold tracking-[-0.02em]">
+          Chat unavailable
         </p>
-        <p className="mt-1 text-xs text-neutral-500">
+        <p className="mt-1 text-sm leading-6 text-muted-foreground">
           This support workspace could not be found.
         </p>
       </div>
@@ -236,55 +270,44 @@ export function EmbedWidget({ workspaceId }: { workspaceId: Id<"workspaces"> }) 
 
   return (
     <div
-      className="flex h-dvh w-full flex-col overflow-hidden"
-      style={{
-        backgroundColor: config.backgroundColor,
-        color: config.textColor,
-      }}
+      className="flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground"
+      style={widgetTokens(config)}
     >
-      {/* Header */}
-      <header
-        className="flex shrink-0 items-center justify-between gap-3 px-4 py-3.5 text-white"
-        style={{ backgroundColor: config.primaryColor }}
-      >
-        <div className="flex min-w-0 items-center gap-2.5">
+      <header className="flex h-16 shrink-0 items-center justify-between gap-3 bg-primary px-4 text-primary-foreground">
+        <div className="flex min-w-0 items-center gap-3">
           {config.logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- workspace upload
             <img
               src={config.logoUrl}
               alt={config.workspaceName}
-              className="h-8 w-8 shrink-0 rounded-lg bg-white/15 object-cover"
+              className="size-8 shrink-0 object-cover"
             />
           ) : (
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/15">
-              <ResolvdLogoMark className="h-5 w-5" />
-            </div>
+            <ResolvdLogoMark className="size-5" />
           )}
           <div className="min-w-0">
-            <h1 className="truncate text-sm font-semibold leading-tight">
+            <h1 className="truncate text-[15px] leading-5 font-semibold tracking-[-0.01em]">
               {config.title}
             </h1>
-            <p className="truncate text-[11px] text-white/80">
-              {config.subtitle}
-            </p>
+            <p className="truncate text-xs leading-4">{config.subtitle}</p>
           </div>
         </div>
 
         {isEmbedded && (
           <button
             type="button"
-            aria-label="Close support widget"
+            aria-label="Close chat"
             onClick={() =>
               window.parent?.postMessage({ type: "resolvd:close" }, "*")
             }
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-white/80 transition-colors hover:bg-white/15 hover:text-white"
+            className="flex size-9 shrink-0 items-center justify-center hover:bg-primary-foreground/15 focus-visible:outline-primary-foreground"
           >
-            <X className="h-4 w-4" />
+            <X className="size-4" aria-hidden />
           </button>
         )}
       </header>
 
-      {/* Main Content */}
-      <main className="flex min-h-0 flex-1 flex-col bg-neutral-50/70">
+      <main className="flex min-h-0 flex-1 flex-col">
         {activeTab === "home" && (
           <WidgetHomeView
             config={config}
@@ -324,50 +347,45 @@ export function EmbedWidget({ workspaceId }: { workspaceId: Id<"workspaces"> }) 
         {activeTab === "help" && (
           <WidgetHelpView
             workspaceId={workspaceId}
-            config={config}
             selectedSlug={selectedArticleSlug}
             onSelectSlug={setSelectedArticleSlug}
           />
         )}
       </main>
 
-      {/* Bottom Tab Navigation */}
-      <nav className="shrink-0 border-t border-black/8 bg-white">
+      <nav aria-label="Chat sections" className="shrink-0 border-t border-rule">
         <div className="grid grid-cols-3">
-          {(
-            [
-              { id: "home", label: "Home", icon: Home },
-              { id: "chat", label: "Chat", icon: MessageSquare },
-              { id: "help", label: "Help", icon: BookOpen },
-            ] as const
-          ).map((item) => {
-            const Icon = item.icon;
+          {TABS.map((item) => {
             const isActive = activeTab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
+                aria-current={isActive ? "page" : undefined}
                 onClick={() => {
                   if (item.id === "help" && activeTab === "help") {
                     setSelectedArticleSlug(null);
                   }
                   setActiveTab(item.id);
                 }}
-                className="flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors"
-                style={{
-                  color: isActive ? config.primaryColor : "#737373",
-                }}
+                className={cn(
+                  "-mt-px h-11 border-t text-[13px] transition-colors focus-visible:-outline-offset-2",
+                  isActive
+                    ? "border-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground",
+                )}
               >
-                <Icon className="h-4 w-4" />
-                <span>{item.label}</span>
+                {item.label}
               </button>
             );
           })}
         </div>
 
         {!config.hideBranding && (
-          <div className="border-t border-black/5 py-1 text-center text-[10px] text-neutral-400">
-            Powered by <span className="font-medium text-neutral-500">Resolvd</span>
+          <div className="flex h-7 items-center justify-center gap-1.5 border-t border-border text-[11px] text-muted-foreground">
+            Runs on
+            <ResolvdLogoMark className="size-2.5" />
+            Resolvd
           </div>
         )}
       </nav>

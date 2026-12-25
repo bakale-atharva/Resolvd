@@ -6,25 +6,38 @@ import type { QueryCtx } from "./_generated/server";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { leadsByStatus, syncLeadUpdate } from "./lib/aggregates";
 import { requireWorkspaceMember } from "./lib/auth";
-import { buildLeadSearchText, csvCell, upsertLead } from "./lib/leads";
-import { leadSourceValidator, leadStatusValidator } from "./schema";
+import {
+  EMAIL_PATTERN,
+  findImportProblem,
+  findLeadProblem,
+  MAX_IMPORT_ROWS,
+} from "./lib/leadRules";
+import { buildLeadSearchText, csvCell, normalizeLeadContact, upsertLead } from "./lib/leads";
+import {
+  leadDetailFields,
+  leadSourceValidator,
+  leadStatusValidator,
+} from "./schema";
 
 /** Max rows a single CSV export returns (search mode is capped lower by Convex). */
 export const MAX_EXPORT_ROWS = 5000;
 const MAX_SEARCH_EXPORT_ROWS = 1000;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_SERVICES = 50;
+const MAX_NOTES_LENGTH = 5000;
 
 const sortOrderValidator = v.union(v.literal("asc"), v.literal("desc"));
 
 const leadFilterArgs = {
   status: v.optional(leadStatusValidator),
   source: v.optional(leadSourceValidator),
+  service: v.optional(v.string()),
   search: v.optional(v.string()),
 };
 
 type LeadFilters = {
   status?: Doc<"leads">["status"];
   source?: Doc<"leads">["source"];
+  service?: string;
   search?: string;
 };
 
@@ -45,8 +58,24 @@ function buildLeadsQuery(
       let sq = q.search("searchText", search).eq("workspaceId", workspaceId);
       if (filters.status) sq = sq.eq("status", filters.status);
       if (filters.source) sq = sq.eq("source", filters.source);
+      if (filters.service) sq = sq.eq("service", filters.service);
       return sq;
     });
+  }
+
+  if (filters.service) {
+    const byService = ctx.db
+      .query("leads")
+      .withIndex("by_workspaceId_and_service_and_createdAt", (q) =>
+        q.eq("workspaceId", workspaceId).eq("service", filters.service),
+      )
+      .order(order);
+    const withStatus = filters.status
+      ? byService.filter((q) => q.eq(q.field("status"), filters.status!))
+      : byService;
+    return filters.source
+      ? withStatus.filter((q) => q.eq(q.field("source"), filters.source!))
+      : withStatus;
   }
 
   const indexed = filters.status
@@ -98,7 +127,7 @@ export const getLeadCounts = query({
 
 /**
  * Paginated lead list for the active workspace with optional status, source,
- * and free-text search filters. Sorted by `createdAt` (`desc` by default)
+ * service, and free-text search filters. Sorted by `createdAt` (`desc` by default)
  * unless a search term is given, in which case results are relevance-ordered.
  */
 export const listLeads = query({
@@ -128,24 +157,26 @@ export const createOrUpdateLead = mutation({
     email: v.optional(v.string()),
     phone: v.optional(v.string()),
     notes: v.optional(v.string()),
+    ...leadDetailFields,
   },
   handler: async (ctx, args) => {
     const { workspace } = await requireWorkspaceMember(ctx);
 
-    const name = args.name?.trim();
-    const email = args.email?.trim();
-    const phone = args.phone?.trim();
+    const { name: rawName, email: rawEmail, phone: rawPhone, notes: rawNotes, ...details } =
+      args;
+    const name = rawName?.trim();
+    const email = rawEmail?.trim();
+    const phone = rawPhone?.trim();
     if (!name && !email && !phone) {
       throw new ConvexError("Please provide at least one contact field");
     }
     if (email && !EMAIL_PATTERN.test(email)) {
       throw new ConvexError("Please provide a valid email address");
     }
-    if ((name?.length ?? 0) > 200 || (email?.length ?? 0) > 320 || (phone?.length ?? 0) > 50) {
-      throw new ConvexError("Contact field is too long");
-    }
-    const notes = args.notes?.trim();
-    if (notes && notes.length > 5000) {
+    const problem = findLeadProblem(args);
+    if (problem) throw new ConvexError(problem);
+    const notes = rawNotes?.trim();
+    if (notes && notes.length > MAX_NOTES_LENGTH) {
       throw new ConvexError("Notes must be 5000 characters or fewer");
     }
 
@@ -153,8 +184,102 @@ export const createOrUpdateLead = mutation({
       workspaceId: workspace._id,
       source: "manual",
       contact: { name, email, phone },
+      details,
       ...(notes ? { notes } : {}),
     });
+  },
+});
+
+/**
+ * Imports a batch of prospecting leads. A lead whose email is already in the
+ * workspace has its details updated; its status, notes, source, and created
+ * date stay as they are. Rows that can't be stored are returned with a reason.
+ */
+export const importLeads = mutation({
+  args: {
+    rows: v.array(
+      v.object({
+        name: v.optional(v.string()),
+        email: v.optional(v.string()),
+        phone: v.optional(v.string()),
+        ...leadDetailFields,
+      }),
+    ),
+  },
+  handler: async (ctx, args) => {
+    const { workspace } = await requireWorkspaceMember(ctx);
+    if (args.rows.length > MAX_IMPORT_ROWS) {
+      throw new ConvexError(`Import at most ${MAX_IMPORT_ROWS} rows at a time`);
+    }
+
+    let created = 0;
+    let updated = 0;
+    const skipped: { index: number; reason: string }[] = [];
+
+    for (const [index, { name, email, phone, ...details }] of args.rows.entries()) {
+      const reason = findImportProblem({ name, email, phone, ...details });
+      if (reason) {
+        skipped.push({ index, reason });
+        continue;
+      }
+      const contact = normalizeLeadContact({ name, email, phone });
+      const existing = await ctx.db
+        .query("leads")
+        .withIndex("by_workspaceId_and_email", (q) =>
+          q.eq("workspaceId", workspace._id).eq("email", contact.email),
+        )
+        .first();
+      await upsertLead(ctx, {
+        workspaceId: workspace._id,
+        source: "import",
+        contact,
+        details,
+      });
+      if (existing) updated++;
+      else created++;
+    }
+
+    return { created, updated, skipped };
+  },
+});
+
+/** Distinct services on the workspace's leads, in alphabetical order. */
+export const listLeadServices = query({
+  args: {},
+  handler: async (ctx) => {
+    const { workspace } = await requireWorkspaceMember(ctx);
+    const services: string[] = [];
+    // Jump from one service to the next in the index, reading one lead each.
+    while (services.length < MAX_SERVICES) {
+      const previous = services.at(-1) ?? "";
+      const next = await ctx.db
+        .query("leads")
+        .withIndex("by_workspaceId_and_service_and_createdAt", (q) =>
+          q.eq("workspaceId", workspace._id).gt("service", previous),
+        )
+        .first();
+      if (!next?.service) break;
+      services.push(next.service);
+    }
+    return services;
+  },
+});
+
+/** Saves a lead's notes; blank text clears them. */
+export const updateLeadNotes = mutation({
+  args: { leadId: v.id("leads"), notes: v.string() },
+  handler: async (ctx, args) => {
+    const { workspace } = await requireWorkspaceMember(ctx);
+    const lead = await requireWorkspaceLead(ctx, workspace._id, args.leadId);
+    const notes = args.notes.trim();
+    if (notes.length > MAX_NOTES_LENGTH) {
+      throw new ConvexError(`Notes must be ${MAX_NOTES_LENGTH} characters or fewer`);
+    }
+    await ctx.db.patch(lead._id, {
+      notes: notes || undefined,
+      updatedAt: Date.now(),
+    });
+    return null;
   },
 });
 
@@ -189,6 +314,17 @@ const CSV_HEADER = [
   "Updated At",
   "Lead ID",
   "Conversation ID",
+  "Service",
+  "Fit Score",
+  "Category",
+  "Website",
+  "Address",
+  "Reason",
+  "First Line",
+  "Contact Route",
+  "Found On",
+  "Post URL",
+  "Author",
 ];
 
 /**
@@ -220,6 +356,17 @@ export const exportLeadsCsv = query({
           csvCell(new Date(lead.updatedAt).toISOString()),
           csvCell(lead._id),
           csvCell(lead.conversationId),
+          csvCell(lead.service),
+          csvCell(lead.fitScore),
+          csvCell(lead.category),
+          csvCell(lead.website),
+          csvCell(lead.address),
+          csvCell(lead.reason),
+          csvCell(lead.firstLine),
+          csvCell(lead.contactRoute),
+          csvCell(lead.foundOn),
+          csvCell(lead.postUrl),
+          csvCell(lead.author),
         ].join(","),
       );
     }

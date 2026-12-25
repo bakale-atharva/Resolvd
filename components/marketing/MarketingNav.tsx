@@ -1,10 +1,10 @@
 "use client";
 
 import { useAuth } from "@clerk/nextjs";
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ResolvdLogo } from "@/components/brand/ResolvdLogo";
+import { ThemeToggle } from "@/components/datamatics/ThemeToggle";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useIsHydrated } from "./useIsHydrated";
@@ -12,60 +12,56 @@ import { useIsHydrated } from "./useIsHydrated";
 const NAV_LINKS = [
   { label: "Features", href: "/#features" },
   { label: "Pricing", href: "/pricing" },
-  { label: "Demo Host", href: "/demo-host" },
+  { label: "Demo", href: "/demo-host" },
 ];
 
-export function MarketingNav() {
+function NavLinks({ className }: { className: string }) {
   const pathname = usePathname();
+  return (
+    <nav aria-label="Primary" className={cn("items-stretch gap-6", className)}>
+      {NAV_LINKS.map((item) => {
+        const active = pathname === item.href;
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "-mb-px flex items-center border-b text-sm transition-colors",
+              active
+                ? "border-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {item.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+export function MarketingNav() {
   const hydrated = useIsHydrated();
   const { isSignedIn, isLoaded } = useAuth();
   const showSignedIn = hydrated && isLoaded && isSignedIn;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-sm">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
-        <div className="flex items-center gap-8">
-          <Link href="/" aria-label="Resolvd home">
+    <header className="sticky top-0 z-40 bg-background">
+      <div className="flex h-14 items-stretch justify-between gap-4 border-b border-rule px-4 md:px-8">
+        <div className="flex items-stretch gap-10">
+          <Link href="/" aria-label="Resolvd home" className="flex items-center">
             <ResolvdLogo />
           </Link>
-
-          <nav
-            aria-label="Primary"
-            className="hidden items-center gap-6 md:flex"
-          >
-            {NAV_LINKS.map((item) => {
-              const active =
-                item.href === "/pricing"
-                  ? pathname === "/pricing"
-                  : item.href === "/demo-host"
-                    ? pathname === "/demo-host"
-                    : false;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={cn(
-                    "text-sm font-medium transition-colors",
-                    active
-                      ? "text-foreground"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
+          <NavLinks className="hidden md:flex" />
         </div>
-
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
+          <div className="hidden sm:block">
+            <ThemeToggle />
+          </div>
           {showSignedIn ? (
-            <Link
-              href="/dashboard"
-              className={buttonVariants({ variant: "default", size: "sm" })}
-            >
-              Open Dashboard
-              <ArrowRight className="h-3.5 w-3.5" />
+            <Link href="/dashboard" className={buttonVariants({ size: "sm" })}>
+              Open dashboard
             </Link>
           ) : (
             <>
@@ -75,46 +71,14 @@ export function MarketingNav() {
               >
                 Sign in
               </Link>
-              <Link
-                href="/sign-up"
-                className={buttonVariants({ variant: "default", size: "sm" })}
-              >
+              <Link href="/sign-up" className={buttonVariants({ size: "sm" })}>
                 Start free
-                <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </>
           )}
         </div>
       </div>
-
-      {/* Mobile secondary nav bar so public routes stay 1-tap reachable */}
-      <nav
-        aria-label="Mobile primary"
-        className="flex items-center gap-5 border-t border-border px-6 py-2.5 md:hidden"
-      >
-        {NAV_LINKS.map((item) => {
-          const active =
-            item.href === "/pricing"
-              ? pathname === "/pricing"
-              : item.href === "/demo-host"
-                ? pathname === "/demo-host"
-                : false;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                "text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm",
-                active
-                  ? "text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {item.label}
-            </Link>
-          );
-        })}
-      </nav>
+      <NavLinks className="flex h-11 border-b border-rule px-4 md:hidden" />
     </header>
   );
 }

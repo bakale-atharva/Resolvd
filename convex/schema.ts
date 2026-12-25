@@ -17,6 +17,7 @@ export const leadSourceValidator = v.union(
   v.literal("chat"),
   v.literal("proactive"),
   v.literal("manual"),
+  v.literal("import"),
 );
 
 export const leadStatusValidator = v.union(
@@ -24,6 +25,22 @@ export const leadStatusValidator = v.union(
   v.literal("contacted"),
   v.literal("closed"),
 );
+
+/** Prospecting details a lead can carry, mostly filled by CSV import. */
+export const leadDetailFields = {
+  service: v.optional(v.string()),
+  fitScore: v.optional(v.number()),
+  category: v.optional(v.string()),
+  website: v.optional(v.string()),
+  address: v.optional(v.string()),
+  reason: v.optional(v.string()),
+  firstLine: v.optional(v.string()),
+  contactRoute: v.optional(v.string()),
+  // Where the lead was found. `source` is how it entered Resolvd.
+  foundOn: v.optional(v.union(v.literal("maps"), v.literal("hn"))),
+  postUrl: v.optional(v.string()),
+  author: v.optional(v.string()),
+};
 
 export default defineSchema({
   workspaces: defineTable({
@@ -114,6 +131,7 @@ export default defineSchema({
     lastMessageAt: v.number(),
     createdAt: v.number(),
   })
+    .index("by_workspaceId_and_createdAt", ["workspaceId", "createdAt"])
     .index("by_workspaceId_and_lastMessageAt", ["workspaceId", "lastMessageAt"])
     .index("by_workspaceId_and_status_and_lastMessageAt", [
       "workspaceId",
@@ -139,7 +157,8 @@ export default defineSchema({
     source: leadSourceValidator,
     status: leadStatusValidator,
     notes: v.optional(v.string()),
-    // Lowercased "name email phone" blob powering full-text lead search.
+    ...leadDetailFields,
+    // Lowercased blob powering full-text lead search (see buildLeadSearchText).
     searchText: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -150,10 +169,15 @@ export default defineSchema({
       "status",
       "createdAt",
     ])
+    .index("by_workspaceId_and_service_and_createdAt", [
+      "workspaceId",
+      "service",
+      "createdAt",
+    ])
     .index("by_workspaceId_and_email", ["workspaceId", "email"])
     .searchIndex("search_leads", {
       searchField: "searchText",
-      filterFields: ["workspaceId", "status", "source"],
+      filterFields: ["workspaceId", "status", "source", "service"],
     }),
 
   articles: defineTable({

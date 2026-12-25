@@ -1,24 +1,23 @@
 "use client";
 
-import {
-  CreateOrganization,
-  OrganizationList,
-  useAuth,
-  useOrganization,
-} from "@clerk/nextjs";
+import { OrganizationList, useAuth, useOrganization } from "@clerk/nextjs";
 import { useMutation, useQuery } from "convex/react";
-import {
-  ArrowRight,
-  Bot,
-  CheckCircle2,
-  Loader2,
-  ShieldAlert,
-  Sparkles,
-  Users,
-} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { ActivityBand } from "@/components/datamatics/ActivityBand";
+import { FigureStrip } from "@/components/datamatics/FigureStrip";
+import { PageHeader, SettingsSection } from "@/components/datamatics/PageHeader";
+import { PageSkeleton } from "@/components/datamatics/Skeleton";
+import { StateFrame } from "@/components/datamatics/StateFrame";
+import {
+  ERROR_TEXT,
+  GUTTER,
+  HELP_TEXT,
+  INPUT,
+  SELECT,
+  TEXTAREA,
+} from "@/components/datamatics/styles";
+import { Button, buttonVariants } from "@/components/ui/button";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { api } from "@/convex/_generated/api";
 
@@ -53,56 +52,30 @@ export default function DashboardPage() {
   const [provisionError, setProvisionError] = useState<string | null>(null);
 
   if (!authLoaded || !orgLoaded || currentWorkspace === undefined) {
-    return (
-      <div className="flex min-h-[50vh] items-center justify-center">
-        <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin text-primary" />
-          <span>Loading workspace...</span>
-        </div>
-      </div>
-    );
+    return <PageSkeleton />;
   }
 
-  // State 1: User has no active Clerk Organization selected
+  // State 1: no active Clerk organization
   if (!organization) {
     return (
-      <div className="space-y-8">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            Create or select an organization
-          </h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-            Each Resolvd workspace maps 1:1 to a Clerk Organization with
-            isolated knowledge bases, chat widgets, and team permissions.
-          </p>
+      <>
+        <PageHeader
+          title="Pick a workspace"
+          description="Each workspace belongs to one organization and keeps its own knowledge base, chat widget and team."
+        />
+        <div className={`py-8 ${GUTTER}`}>
+          <OrganizationList
+            hidePersonal
+            afterSelectOrganizationUrl="/dashboard"
+            afterCreateOrganizationUrl="/dashboard"
+          />
         </div>
-
-        <div className="grid gap-8 lg:grid-cols-2">
-          <div className="rounded-xl border border-border bg-card p-6">
-            <h2 className="mb-4 text-base font-semibold text-foreground">
-              Your organizations
-            </h2>
-            <OrganizationList
-              hidePersonal
-              afterSelectOrganizationUrl="/dashboard"
-              afterCreateOrganizationUrl="/dashboard"
-            />
-          </div>
-          <div className="rounded-xl border border-border bg-card p-6">
-            <h2 className="mb-4 text-base font-semibold text-foreground">
-              Create a new organization
-            </h2>
-            <CreateOrganization afterCreateOrganizationUrl="/dashboard" />
-          </div>
-        </div>
-      </div>
+      </>
     );
   }
 
-  // State 2: Clerk Organization is active, but Convex workspace is not yet provisioned
+  // State 2: the organization exists but its Convex workspace does not yet
   if (currentWorkspace === null) {
-    const canProvision = orgRole === "org:admin";
-
     const handleProvision = async () => {
       setProvisioning(true);
       setProvisionError(null);
@@ -113,7 +86,9 @@ export default function DashboardPage() {
         });
       } catch (err) {
         setProvisionError(
-          err instanceof Error ? err.message : "Failed to provision workspace.",
+          err instanceof Error
+            ? err.message
+            : "Couldn't set up the workspace. Try again.",
         );
       } finally {
         setProvisioning(false);
@@ -121,137 +96,85 @@ export default function DashboardPage() {
     };
 
     return (
-      <div className="mx-auto max-w-xl py-10">
-        <div className="rounded-xl border border-border bg-card p-8">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent text-accent-foreground">
-            <Sparkles className="h-5 w-5" />
-          </div>
-          <h1 className="mt-5 text-xl font-semibold tracking-tight text-foreground">
-            Provision {organization.name}
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            Initialize your isolated Convex workspace, default widget
-            configuration, and role-based access controls for{" "}
-            <span className="font-mono text-foreground">
-              {organization.slug ?? organization.id}
-            </span>
-            .
-          </p>
-
-          {provisionError && (
-            <div className="mt-4 rounded-md border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">
-              {provisionError}
-            </div>
-          )}
-
-          {canProvision ? (
-            <div className="mt-6">
-              <Button
-                onClick={handleProvision}
-                disabled={provisioning}
-                className="gap-2"
-              >
-                {provisioning ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Provisioning workspace...
-                  </>
-                ) : (
-                  <>
-                    Provision workspace
-                    <ArrowRight className="h-4 w-4" />
-                  </>
+      <div className={`py-8 ${GUTTER}`}>
+        <StateFrame
+          tone="upgrade"
+          title={`Set up ${organization.name}`}
+          body={
+            orgRole === "org:admin" ? (
+              <>
+                This creates the workspace, its chat widget and its team roles.
+                {provisionError && (
+                  <p role="alert" className={`mt-3 ${ERROR_TEXT}`}>
+                    {provisionError}
+                  </p>
                 )}
+              </>
+            ) : (
+              "Only an admin can set up this workspace. Ask yours to open the dashboard once."
+            )
+          }
+          action={
+            orgRole === "org:admin" && (
+              <Button onClick={handleProvision} disabled={provisioning}>
+                {provisioning ? "Setting up" : "Set up workspace"}
               </Button>
-            </div>
-          ) : (
-            <div className="mt-6 flex items-start gap-3 rounded-lg border border-border bg-muted/50 p-4 text-sm text-muted-foreground">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-foreground" />
-              <span>
-                Only an organization admin can provision this workspace. Ask
-                your admin to open the dashboard once to initialize it.
-              </span>
-            </div>
-          )}
-        </div>
+            )
+          }
+        />
       </div>
     );
   }
 
-  // State 3: Active, provisioned workspace
+  // State 3: a working workspace
   const { workspace, role } = currentWorkspace;
   const isAdmin = role === "org:admin";
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col justify-between gap-4 border-b border-border pb-6 sm:flex-row sm:items-center">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-              {workspace.name}
-            </h1>
-            <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium capitalize text-accent-foreground">
-              {workspace.planTier} plan
-            </span>
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Workspace slug:{" "}
-            <span className="font-mono text-foreground">{workspace.slug}</span>{" "}
-            · Status:{" "}
-            <span className="capitalize text-foreground">
-              {workspace.subscriptionStatus}
-            </span>
-          </p>
-        </div>
-
-        {isAdmin && (
-          <Link href="/dashboard/team">
-            <Button variant="outline" size="sm" className="gap-2">
-              <Users className="h-4 w-4" />
+    <>
+      <PageHeader
+        title={workspace.name}
+        meta={
+          <>
+            {workspace.planTier} plan
+            <br />
+            {workspace.subscriptionStatus.replace("_", " ")}
+          </>
+        }
+        actions={
+          isAdmin && (
+            <Link
+              href="/dashboard/team"
+              className={buttonVariants({ variant: "outline" })}
+            >
               Manage team
-            </Button>
-          </Link>
-        )}
-      </div>
-
-      {/* Operational summary row */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border border-border bg-card p-5">
-          <div className="text-xs font-medium text-muted-foreground">
-            Active AI Model
-          </div>
-          <div className="mt-2 flex items-center gap-2 font-mono text-sm font-medium text-foreground">
-            <Bot className="h-4 w-4 text-primary" />
-            <span className="truncate">{workspace.aiModel}</span>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-border bg-card p-5">
-          <div className="text-xs font-medium text-muted-foreground">
-            Your Role
-          </div>
-          <div className="mt-2 text-sm font-semibold text-foreground">
-            {isAdmin ? "Workspace Admin (org:admin)" : "Support Agent (org:member)"}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-border bg-card p-5">
-          <div className="text-xs font-medium text-muted-foreground">
-            Tenant Isolation
-          </div>
-          <div className="mt-2 flex items-center gap-2 text-sm font-medium text-foreground">
-            <CheckCircle2 className="h-4 w-4 text-primary" />
-            <span>Verified via Clerk JWT</span>
-          </div>
-        </div>
-      </div>
-
+            </Link>
+          )
+        }
+        signal={<ActivityBand />}
+      />
+      <WorkspaceFigures />
       <WorkspaceSettingsForm
         key={`${workspace._id}-${workspace.updatedAt}`}
         workspace={workspace}
         isAdmin={isAdmin}
       />
-    </div>
+    </>
+  );
+}
+
+function WorkspaceFigures() {
+  const inbox = useQuery(api.inbox.getInboxCounts);
+  const leads = useQuery(api.leads.getLeadCounts, {});
+  return (
+    <FigureStrip
+      figures={[
+        { label: "Conversations", value: inbox?.all ?? "–" },
+        { label: "Unread", value: inbox?.unread ?? "–" },
+        { label: "Leads", value: leads?.total ?? "–" },
+        { label: "New leads", value: leads?.new ?? "–" },
+      ]}
+    />
   );
 }
 
@@ -283,7 +206,7 @@ function WorkspaceSettingsForm({
         aiModel,
         systemPrompt: systemPrompt.trim() || undefined,
       });
-      setSaveMessage("Workspace settings saved.");
+      setSaveMessage("Saved");
     } catch (err) {
       setSaveError(
         err instanceof Error ? err.message : "Unable to update settings.",
@@ -293,56 +216,50 @@ function WorkspaceSettingsForm({
     }
   };
 
-  return (
-    <div className="rounded-xl border border-border bg-card p-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="text-base font-semibold text-foreground">
-            Workspace configuration
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Configure your workspace identity and default AI assistant model.
-          </p>
-        </div>
-        {!isAdmin && (
-          <span className="rounded-md bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
-            Read-only (Admin required)
-          </span>
-        )}
-      </div>
+  const locked = !isAdmin || saving;
 
-      <form onSubmit={handleSaveSettings} className="mt-6 space-y-5">
-        <div className="grid gap-5 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <label
-              htmlFor="ws-name"
-              className="block text-sm font-medium text-foreground"
-            >
-              Workspace name
-            </label>
+  return (
+    <form onSubmit={handleSaveSettings}>
+      <SettingsSection
+        title="Workspace"
+        description={
+          isAdmin
+            ? "The name your team sees."
+            : "Only admins can change these settings."
+        }
+      >
+        <div className="max-w-xl space-y-5">
+          <label className="block space-y-2">
+            <span className="signal-label block">Name</span>
             <input
-              id="ws-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              disabled={!isAdmin || saving}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={locked}
+              className={INPUT}
             />
+          </label>
+          <div className="space-y-2">
+            <span className="signal-label block">Slug</span>
+            <p className="data text-[12px] leading-6 break-all">
+              {workspace.slug}
+            </p>
           </div>
+        </div>
+      </SettingsSection>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="ws-model"
-              className="block text-sm font-medium text-foreground"
-            >
-              AI model
-            </label>
+      <SettingsSection
+        title="AI assistant"
+        description="The model that answers visitors, and how it should behave."
+      >
+        <div className="max-w-xl space-y-5">
+          <label className="block space-y-2">
+            <span className="signal-label block">Model</span>
             <select
-              id="ws-model"
               value={aiModel}
               onChange={(e) => setAiModel(e.target.value)}
-              disabled={!isAdmin || saving}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={locked}
+              className={SELECT}
             >
               {MODEL_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -350,49 +267,35 @@ function WorkspaceSettingsForm({
                 </option>
               ))}
             </select>
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <label
-            htmlFor="ws-prompt"
-            className="block text-sm font-medium text-foreground"
-          >
-            Assistant instructions
           </label>
-          <textarea
-            id="ws-prompt"
-            rows={3}
-            value={systemPrompt}
-            onChange={(e) => setSystemPrompt(e.target.value)}
-            disabled={!isAdmin || saving}
-            placeholder="Answer concisely using only verified workspace documentation. Escalate billing disputes to a human agent."
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-ring focus:ring-2 focus:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-60"
-          />
-        </div>
-
-        {saveMessage && (
-          <p className="text-sm font-medium text-primary">{saveMessage}</p>
-        )}
-        {saveError && (
-          <p className="text-sm font-medium text-destructive">{saveError}</p>
-        )}
-
-        {isAdmin && (
-          <div className="flex justify-end">
-            <Button type="submit" disabled={saving}>
-              {saving ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Saving...
-                </>
-              ) : (
-                "Save changes"
+          <label className="block space-y-2">
+            <span className="signal-label block">Instructions</span>
+            <textarea
+              rows={5}
+              value={systemPrompt}
+              onChange={(e) => setSystemPrompt(e.target.value)}
+              disabled={locked}
+              placeholder="Answer briefly, using only our documentation. Pass billing disputes to a person."
+              className={TEXTAREA}
+            />
+          </label>
+          {isAdmin && (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="submit" disabled={saving}>
+                {saving ? "Saving" : "Save changes"}
+              </Button>
+              <span role="status" className={HELP_TEXT}>
+                {saveMessage}
+              </span>
+              {saveError && (
+                <span role="alert" className={ERROR_TEXT}>
+                  {saveError}
+                </span>
               )}
-            </Button>
-          </div>
-        )}
-      </form>
-    </div>
+            </div>
+          )}
+        </div>
+      </SettingsSection>
+    </form>
   );
 }

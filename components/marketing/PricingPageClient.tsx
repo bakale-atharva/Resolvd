@@ -1,13 +1,10 @@
 "use client";
 
 import { useAuth } from "@clerk/nextjs";
-import { ArrowRight, Check, ChevronDown, Minus } from "lucide-react";
-import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { Minus, Plus } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { PLANS, type PlanTier } from "@/convex/lib/plans";
-import { cn } from "@/lib/utils";
 import { LiveDemoWidget } from "./LiveDemoWidget";
 import { MarketingFooter } from "./MarketingFooter";
 import { MarketingNav } from "./MarketingNav";
@@ -17,23 +14,22 @@ const TIER_ORDER: PlanTier[] = ["free", "pro", "scale"];
 
 const TIER_COPY: Record<
   PlanTier,
-  { price: string; cadence: string; summary: string; highlight?: boolean }
+  { price: string; cadence: string; summary: string }
 > = {
   free: {
     price: "$0",
-    cadence: "forever",
-    summary: "For solo founders and early prototypes testing AI support.",
+    cadence: "no end date",
+    summary: "For trying it on a small site.",
   },
   pro: {
     price: "$29",
-    cadence: "/ month",
-    summary: "For growing support teams that need higher quotas and white-label.",
-    highlight: true,
+    cadence: "a month",
+    summary: "For a support team that wants its own branding.",
   },
   scale: {
     price: "$99",
-    cadence: "/ month",
-    summary: "For high-volume SaaS teams with unlimited seats and large KBs.",
+    cadence: "a month",
+    summary: "For high volume and any number of teammates.",
   },
 };
 
@@ -42,11 +38,11 @@ const MATRIX_ROWS: {
   values: Record<PlanTier, string | boolean>;
 }[] = [
   {
-    label: "AI messages / month",
+    label: "AI messages a month",
     values: {
-      free: PLANS.free.aiMessagesPerMonth.toLocaleString("en-US"),
-      pro: PLANS.pro.aiMessagesPerMonth.toLocaleString("en-US"),
-      scale: PLANS.scale.aiMessagesPerMonth.toLocaleString("en-US"),
+      free: PLANS.free.aiMessagesPerMonth.toLocaleString("en-GB"),
+      pro: PLANS.pro.aiMessagesPerMonth.toLocaleString("en-GB"),
+      scale: PLANS.scale.aiMessagesPerMonth.toLocaleString("en-GB"),
     },
   },
   {
@@ -54,23 +50,23 @@ const MATRIX_ROWS: {
     values: {
       free: String(PLANS.free.seats),
       pro: String(PLANS.pro.seats),
-      scale: "Unlimited",
+      scale: "No limit",
     },
   },
   {
-    label: "KB documents & articles",
+    label: "Articles and documents",
     values: {
-      free: PLANS.free.kbItems.toLocaleString("en-US"),
-      pro: PLANS.pro.kbItems.toLocaleString("en-US"),
-      scale: PLANS.scale.kbItems.toLocaleString("en-US"),
+      free: PLANS.free.kbItems.toLocaleString("en-GB"),
+      pro: PLANS.pro.kbItems.toLocaleString("en-GB"),
+      scale: PLANS.scale.kbItems.toLocaleString("en-GB"),
     },
   },
   {
-    label: "Website crawl pages / job",
+    label: "Pages per website crawl",
     values: {
-      free: PLANS.free.crawlPagesPerJob.toLocaleString("en-US"),
-      pro: PLANS.pro.crawlPagesPerJob.toLocaleString("en-US"),
-      scale: PLANS.scale.crawlPagesPerJob.toLocaleString("en-US"),
+      free: PLANS.free.crawlPagesPerJob.toLocaleString("en-GB"),
+      pro: PLANS.pro.crawlPagesPerJob.toLocaleString("en-GB"),
+      scale: PLANS.scale.crawlPagesPerJob.toLocaleString("en-GB"),
     },
   },
   {
@@ -89,227 +85,137 @@ const MATRIX_ROWS: {
       scale: PLANS.scale.customCss,
     },
   },
-  {
-    label: "Clerk Org RBAC & Svix sync",
-    values: {
-      free: true,
-      pro: true,
-      scale: true,
-    },
-  },
 ];
 
 const PRICING_FAQS = [
   {
-    id: "org-billing",
-    question: "How does Clerk Organization billing work?",
+    question: "Who does a subscription belong to?",
     answer:
-      "Subscriptions attach to your Clerk Organization rather than an individual user. When an admin upgrades or changes seats in Clerk's checkout drawer, Svix-verified webhooks sync the new tier and quotas to your Convex workspace automatically.",
+      "To the workspace, not to one person. Any admin can change the plan, and the new limits apply to everyone in it.",
   },
   {
-    id: "quota-limits",
-    question: "What happens if our workspace hits its monthly AI message limit?",
+    question: "What happens when the monthly AI messages run out?",
     answer:
-      "Your widget stays online and visitors can still browse the Help Center or submit messages into the Shared Team Inbox for human agents. AI auto-replies pause until the next UTC calendar month or until an admin upgrades the workspace plan.",
+      "The chat stays online. Visitors can still read help articles and write to your team, and people can reply from the inbox. AI replies start again next month, or as soon as an admin upgrades.",
   },
   {
-    id: "tenant-isolation",
-    question: "Is our Knowledge Base isolated from other workspaces?",
+    question: "Can other workspaces see our knowledge base?",
     answer:
-      "Yes. Every workspace has its own RAG vector namespace (ws_<workspaceId>) and every dashboard query derives orgId and tokenIdentifier server-side from the verified Clerk JWT.",
+      "No. Each workspace has its own search index, and every request is checked on the server against the signed-in organization.",
   },
   {
-    id: "embed-migration",
-    question: "Do I need to re-embed the script if we upgrade or restyle?",
+    question: "Do we need new code on the site after a change?",
     answer:
-      "No. Your <script data-workspace-id=\"...\"> tag never changes. Branding removal, colors, proactive messages, and quick FAQs update live from Dashboard → Customizer.",
+      "No. The code stays the same when you change plan, colours, messages or common questions.",
   },
-] as const;
+];
+
+function MatrixValue({ value }: { value: string | boolean }) {
+  if (typeof value === "string") return <span className="data">{value}</span>;
+  return value ? (
+    "Included"
+  ) : (
+    <span className="text-muted-foreground">Not included</span>
+  );
+}
 
 export function PricingPageClient() {
   const hydrated = useIsHydrated();
   const { isSignedIn, isLoaded } = useAuth();
-  const [openFaqId, setOpenFaqId] = useState<string | null>(PRICING_FAQS[0].id);
-
   const showSignedIn = hydrated && isLoaded && isSignedIn;
   const ctaHref = showSignedIn ? "/dashboard/billing" : "/sign-up";
-  const ctaLabel = showSignedIn ? "Manage in Billing" : "Get started free";
 
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen bg-background text-foreground">
       <MarketingNav />
-
-      <main className="mx-auto max-w-6xl px-6 py-14 lg:py-20">
-        {/* Header */}
-        <div className="max-w-2xl space-y-3">
-          <h1 className="text-4xl font-semibold tracking-[-0.03em] text-foreground sm:text-5xl">
-            Predictable workspace pricing that scales with your support volume.
+      <main>
+        <section className="px-4 pt-14 pb-12 md:px-8 md:pt-20 md:pb-16">
+          <h1 className="max-w-[12ch] text-[clamp(48px,9vw,112px)] leading-[0.92] font-semibold tracking-[-0.055em]">
+            Start free, pay for volume
           </h1>
-          <p className="text-base leading-relaxed text-muted-foreground">
-            Start free with 100 AI replies a month, or upgrade your Clerk
-            Organization to unlock higher quotas, more seats, and white-label
-            widgets.
+          <p className="mt-8 max-w-[52ch] text-[17px] leading-7 text-muted-foreground">
+            Every plan includes the chat, the inbox, the knowledge base and
+            leads. Larger plans raise the limits.
           </p>
-        </div>
+        </section>
 
-        {/* Tier Summary Cards */}
         <section
-          aria-label="Plan tiers"
-          className="mt-10 grid gap-5 lg:grid-cols-3"
+          aria-label="Plans"
+          className="grid border-y border-rule lg:grid-cols-3"
         >
           {TIER_ORDER.map((tier) => {
-            const plan = PLANS[tier];
             const copy = TIER_COPY[tier];
             return (
               <div
                 key={tier}
-                className={cn(
-                  "flex flex-col justify-between rounded-2xl border bg-card p-6",
-                  copy.highlight
-                    ? "border-primary ring-1 ring-primary/20"
-                    : "border-border",
-                )}
+                className="flex flex-col border-b border-rule px-4 py-8 last:border-b-0 md:px-8 lg:border-r lg:border-b-0 lg:last:border-r-0"
               >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-lg font-semibold text-foreground">
-                      {plan.name}
-                    </h2>
-                    {copy.highlight && (
-                      <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-                        Most popular
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="mt-4 flex items-baseline gap-1.5">
-                    <span className="text-3xl font-semibold tabular-nums tracking-tight text-foreground">
-                      {copy.price}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {copy.cadence}
-                    </span>
-                  </div>
-
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    {copy.summary}
-                  </p>
-
-                  <ul className="mt-6 space-y-2.5 border-t border-border pt-5 text-sm">
-                    <li className="flex items-center gap-2 text-foreground">
-                      <Check className="h-4 w-4 shrink-0 text-primary" />
-                      <span className="tabular-nums">
-                        {plan.aiMessagesPerMonth.toLocaleString("en-US")} AI
-                        messages / mo
-                      </span>
-                    </li>
-                    <li className="flex items-center gap-2 text-foreground">
-                      <Check className="h-4 w-4 shrink-0 text-primary" />
-                      <span>
-                        {plan.seats === null
-                          ? "Unlimited team seats"
-                          : `${plan.seats} team seats`}
-                      </span>
-                    </li>
-                    <li className="flex items-center gap-2 text-foreground">
-                      <Check className="h-4 w-4 shrink-0 text-primary" />
-                      <span className="tabular-nums">
-                        {plan.kbItems.toLocaleString("en-US")} KB articles &amp;
-                        docs
-                      </span>
-                    </li>
-                    <li className="flex items-center gap-2 text-foreground">
-                      <Check className="h-4 w-4 shrink-0 text-primary" />
-                      <span className="tabular-nums">
-                        {plan.crawlPagesPerJob.toLocaleString("en-US")} crawl
-                        pages / job
-                      </span>
-                    </li>
-                  </ul>
-                </div>
-
-                <div className="mt-6">
-                  <Link
-                    href={ctaHref}
-                    className={cn(
-                      buttonVariants({
-                        variant: copy.highlight ? "default" : "outline",
-                        size: "lg",
-                      }),
-                      "w-full",
-                    )}
-                  >
-                    {ctaLabel}
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                </div>
+                <h2 className="text-[17px] font-semibold tracking-[-0.02em]">
+                  {PLANS[tier].name}
+                </h2>
+                <p className="mt-6 flex items-baseline gap-3">
+                  <span className="text-[64px] leading-none font-semibold tracking-[-0.05em] tabular-nums">
+                    {copy.price}
+                  </span>
+                  <span className="text-sm text-muted-foreground">
+                    {copy.cadence}
+                  </span>
+                </p>
+                <p className="mt-5 mb-8 text-[15px] leading-7">{copy.summary}</p>
+                <Link
+                  href={ctaHref}
+                  className={buttonVariants({
+                    size: "lg",
+                    variant: tier === "free" ? "default" : "outline",
+                    className: "mt-auto w-full",
+                  })}
+                >
+                  {showSignedIn ? "Manage in billing" : "Start free"}
+                </Link>
               </div>
             );
           })}
         </section>
 
-        {/* Feature Comparison Matrix */}
-        <section className="mt-16 space-y-5">
-          <div>
-            <h2 className="text-2xl font-semibold tracking-tight text-foreground">
-              Compare plan limits
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              All quotas are enforced server-side per workspace in real time.
-            </p>
-          </div>
-
-          <div className="overflow-x-auto rounded-2xl border border-border bg-card">
-            <table className="w-full min-w-[560px] border-collapse text-left text-sm">
+        <section className="pt-14 md:pt-20">
+          <h2 className="px-4 pb-8 text-[clamp(32px,4vw,48px)] leading-none font-semibold tracking-[-0.04em] md:px-8">
+            Compare limits
+          </h2>
+          <div className="overflow-x-auto border-t border-rule">
+            <table className="w-full min-w-[620px] border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-border bg-muted/40">
-                  <th className="px-5 py-3.5 font-medium text-muted-foreground">
-                    Capability
+                <tr className="border-b border-rule">
+                  <th
+                    scope="col"
+                    className="signal-label h-10 px-4 font-normal md:px-8"
+                  >
+                    Limit
                   </th>
                   {TIER_ORDER.map((tier) => (
                     <th
                       key={tier}
-                      className="px-5 py-3.5 font-semibold text-foreground"
+                      scope="col"
+                      className="signal-label h-10 w-[20%] px-4 font-normal"
                     >
                       {PLANS[tier].name}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody>
                 {MATRIX_ROWS.map((row) => (
-                  <tr key={row.label} className="hover:bg-muted/20">
-                    <td className="px-5 py-3.5 font-medium text-foreground">
+                  <tr key={row.label} className="border-b border-border">
+                    <th
+                      scope="row"
+                      className="h-12 px-4 font-normal md:px-8"
+                    >
                       {row.label}
-                    </td>
-                    {TIER_ORDER.map((tier) => {
-                      const val = row.values[tier];
-                      return (
-                        <td
-                          key={tier}
-                          className="px-5 py-3.5 tabular-nums text-muted-foreground"
-                        >
-                          {typeof val === "boolean" ? (
-                            val ? (
-                              <span className="inline-flex items-center gap-1.5 text-foreground">
-                                <Check className="h-4 w-4 text-primary" />
-                                <span className="sr-only">Included</span>
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center text-muted-foreground/50">
-                                <Minus className="h-4 w-4" />
-                                <span className="sr-only">Not included</span>
-                              </span>
-                            )
-                          ) : (
-                            <span className="font-medium text-foreground">
-                              {val}
-                            </span>
-                          )}
-                        </td>
-                      );
-                    })}
+                    </th>
+                    {TIER_ORDER.map((tier) => (
+                      <td key={tier} className="px-4">
+                        <MatrixValue value={row.values[tier]} />
+                      </td>
+                    ))}
                   </tr>
                 ))}
               </tbody>
@@ -317,69 +223,37 @@ export function PricingPageClient() {
           </div>
         </section>
 
-        {/* Animated FAQ Accordion */}
-        <section className="mt-16 grid gap-8 lg:grid-cols-12">
-          <div className="lg:col-span-4">
-            <h2 className="text-2xl font-semibold tracking-tight text-foreground">
-              Frequently asked questions
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              Answers on billing, quota enforcement, and multi-tenant isolation.
-            </p>
-          </div>
-
-          <div className="divide-y divide-border rounded-2xl border border-border bg-card lg:col-span-8">
-            {PRICING_FAQS.map((faq) => {
-              const isOpen = openFaqId === faq.id;
-              const panelId = `faq-panel-${faq.id}`;
-              return (
-                <div key={faq.id} className="px-6 py-4">
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    aria-controls={panelId}
-                    onClick={() =>
-                      setOpenFaqId((prev) => (prev === faq.id ? null : faq.id))
-                    }
-                    className="flex w-full items-center justify-between gap-4 py-1 text-left"
-                  >
-                    <span className="text-sm font-semibold text-foreground">
-                      {faq.question}
-                    </span>
-                    <ChevronDown
-                      className={cn(
-                        "h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200",
-                        isOpen && "rotate-180 text-foreground",
-                      )}
-                    />
-                  </button>
-
-                  <AnimatePresence initial={false}>
-                    {isOpen && (
-                      <motion.div
-                        id={panelId}
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: "auto" }}
-                        exit={{ opacity: 0, height: 0 }}
-                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                        className="overflow-hidden"
-                      >
-                        <p className="pb-2 pt-2 text-sm leading-relaxed text-muted-foreground">
-                          {faq.answer}
-                        </p>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              );
-            })}
+        <section className="py-14 md:py-20">
+          <h2 className="px-4 pb-8 text-[clamp(32px,4vw,48px)] leading-none font-semibold tracking-[-0.04em] md:px-8">
+            Questions
+          </h2>
+          <div className="border-t border-rule">
+            {PRICING_FAQS.map((faq) => (
+              <details
+                key={faq.question}
+                className="group border-b border-border"
+              >
+                <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-6 px-4 py-3 text-[17px] tracking-[-0.01em] hover:bg-tile focus-visible:-outline-offset-2 md:px-8 [&::-webkit-details-marker]:hidden">
+                  {faq.question}
+                  <Plus
+                    className="size-4 shrink-0 group-open:hidden"
+                    aria-hidden
+                  />
+                  <Minus
+                    className="hidden size-4 shrink-0 group-open:block"
+                    aria-hidden
+                  />
+                </summary>
+                <p className="max-w-[72ch] px-4 pt-1 pb-6 text-[15px] leading-7 text-muted-foreground md:px-8">
+                  {faq.answer}
+                </p>
+              </details>
+            ))}
           </div>
         </section>
       </main>
-
       <MarketingFooter />
       <LiveDemoWidget />
-      </div>
-    </MotionConfig>
+    </div>
   );
 }

@@ -7,26 +7,22 @@ import {
 } from "@convex-dev/agent/react";
 import usePresence from "@convex-dev/presence/react";
 import { useMutation, useQuery } from "convex/react";
-import {
-  ArrowLeft,
-  BookOpen,
-  Bot,
-  CheckCircle2,
-  ExternalLink,
-  FileText,
-  Loader2,
-  Mail,
-  MessageSquare,
-  Phone,
-  RotateCcw,
-  Send,
-  UserCheck,
-} from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Avatar } from "@/components/datamatics/Avatar";
+import { PendingBars, Skeleton } from "@/components/datamatics/Skeleton";
+import { StateFrame } from "@/components/datamatics/StateFrame";
+import {
+  ERROR_TEXT,
+  HELP_TEXT,
+  SELECT,
+  TEXTAREA,
+} from "@/components/datamatics/styles";
 import { MarkdownPreview } from "@/components/knowledge-base/MarkdownPreview";
 import { Button } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { cn } from "@/lib/utils";
 
 interface RoomUserData {
   role?: "agent" | "visitor";
@@ -125,27 +121,23 @@ function AgentThreadBubble({
     message.status === "streaming" ? visibleText || rawText : rawText;
 
   return (
-    <div className="flex flex-col items-end gap-1.5">
-      <span className="px-1 text-[11px] font-medium text-muted-foreground">
-        {message.agentName || "Resolvd AI"}
-      </span>
-      <div className="max-w-[78%] rounded-2xl rounded-tr-sm border border-primary/20 bg-primary/8 px-4 py-2.5 text-sm leading-relaxed text-foreground">
+    <div className="flex flex-col items-end gap-2">
+      <span className="signal-label">{message.agentName || "Resolvd AI"}</span>
+      <div className="inverted max-w-[85%] px-3.5 py-2 text-sm leading-6 [&_a]:text-background [&_code]:bg-background/15 [&_code]:text-background [&_pre]:border-background/30 [&_pre]:bg-transparent [&_pre]:text-background">
         {displayText ? (
           <MarkdownPreview content={displayText} />
         ) : message.status === "failed" ? (
-          <span className="text-xs text-destructive">
-            AI reply failed. Take over to respond manually.
-          </span>
+          "The AI reply failed. Take over to answer yourself."
         ) : (
-          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            Generating reply...
+          <span role="status" className="inline-flex items-center gap-2">
+            <PendingBars />
+            Writing a reply
           </span>
         )}
       </div>
-
       {citations.length > 0 && (
-        <div className="flex max-w-[78%] flex-wrap justify-end gap-1.5">
+        <div className="data flex max-w-[85%] flex-wrap justify-end gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+          <span>Sources</span>
           {citations.map((c, idx) =>
             c.url ? (
               <a
@@ -153,22 +145,16 @@ function AgentThreadBubble({
                 href={c.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
+                className="max-w-[200px] truncate underline hover:text-foreground"
               >
-                <ExternalLink className="h-3 w-3 text-primary" />
-                <span className="max-w-[160px] truncate">{c.title}</span>
+                {c.title}
               </a>
             ) : (
               <span
                 key={`${c.sourceId}-${idx}`}
-                className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] text-muted-foreground"
+                className="max-w-[200px] truncate"
               >
-                {c.sourceType === "article" ? (
-                  <BookOpen className="h-3 w-3 text-primary" />
-                ) : (
-                  <FileText className="h-3 w-3" />
-                )}
-                <span className="max-w-[160px] truncate">{c.title}</span>
+                {c.title}
               </span>
             ),
           )}
@@ -317,38 +303,36 @@ export function InboxThreadPane({
 
   if (!conversationId) {
     return (
-      <section className="hidden h-full flex-col items-center justify-center bg-background/50 p-8 text-center lg:flex">
-        <div className="flex h-12 w-12 items-center justify-center rounded-full border border-border bg-card text-muted-foreground">
-          <MessageSquare className="h-5 w-5" />
-        </div>
-        <h2 className="mt-4 text-sm font-semibold text-foreground">
-          Select a conversation
-        </h2>
-        <p className="mt-1 max-w-xs text-xs text-muted-foreground">
-          Choose a thread on the left to inspect messages, see live visitor
-          presence, or take over from the AI assistant.
-        </p>
+      <section className="hidden h-full p-6 @3xl/main:block">
+        <StateFrame
+          title="No conversation open"
+          body="Pick one on the left to read it, reply, or take over from the AI."
+        />
       </section>
     );
   }
 
   if (detail === undefined) {
     return (
-      <section className="flex h-full items-center justify-center bg-background/50 text-xs text-muted-foreground">
-        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-        Loading thread...
+      <section role="status" aria-label="Loading conversation" className="h-full">
+        <div className="flex h-[72px] items-center border-b border-rule px-4">
+          <Skeleton className="h-4 w-40" />
+        </div>
+        <div className="space-y-8 p-6">
+          <Skeleton className="h-10 w-1/2" />
+          <Skeleton className="ml-auto h-16 w-3/5" />
+          <Skeleton className="h-10 w-2/5" />
+        </div>
       </section>
     );
   }
 
   const { conversation } = detail;
   const visitorDisplay =
-    conversation.visitorName ||
-    conversation.visitorEmail ||
-    "Website Visitor";
+    conversation.visitorName || conversation.visitorEmail || "Website visitor";
 
   return (
-    <section className="flex h-full flex-col bg-background/40">
+    <section className="flex h-full flex-col">
       {currentUserId && (
         <InboxPresenceBridge
           conversationId={conversationId}
@@ -357,73 +341,54 @@ export function InboxThreadPane({
         />
       )}
 
-      {/* Thread Header */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">
+      <header className="flex min-h-[72px] flex-wrap items-center justify-between gap-3 border-b border-rule px-4 py-3">
         <div className="flex min-w-0 items-center gap-3">
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="icon-lg"
             onClick={onBackMobile}
             aria-label="Back to conversations"
-            className="rounded-md border border-border p-1.5 text-muted-foreground hover:bg-muted lg:hidden"
+            className="@3xl/main:hidden"
           >
-            <ArrowLeft className="h-4 w-4" />
-          </button>
-
+            <ArrowLeft aria-hidden />
+          </Button>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className="truncate text-sm font-semibold text-foreground">
-                {visitorDisplay}
-              </h2>
+            <h2 className="truncate text-[17px] leading-6 font-semibold tracking-[-0.02em]">
+              {visitorDisplay}
+            </h2>
+            <div className="data flex flex-wrap items-center gap-x-4 text-[11px] leading-5 text-muted-foreground">
               {presenceSnapshot.visitorOnline && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    aria-hidden
+                    className="size-[7px] bg-state-completed"
+                  />
                   Online
                 </span>
               )}
-            </div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
               {conversation.visitorEmail && (
-                <span className="inline-flex items-center gap-1 truncate">
-                  <Mail className="h-3 w-3" />
-                  {conversation.visitorEmail}
-                </span>
+                <span className="truncate">{conversation.visitorEmail}</span>
               )}
               {conversation.visitorPhone && (
-                <span className="inline-flex items-center gap-1">
-                  <Phone className="h-3 w-3" />
-                  {conversation.visitorPhone}
-                </span>
+                <span>{conversation.visitorPhone}</span>
               )}
             </div>
           </div>
         </div>
 
-        {/* Right Header Controls */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* Live Presence Avatars */}
           {presenceSnapshot.viewers.length > 0 && (
             <div
-              className="flex items-center -space-x-1.5 pr-1"
+              role="img"
+              aria-label={`Viewing now: ${presenceSnapshot.viewers.map((v) => v.name).join(", ")}`}
               title={presenceSnapshot.viewers.map((v) => v.name).join(", ")}
+              className="flex items-center -space-x-1.5 pr-1"
             >
               {presenceSnapshot.viewers.slice(0, 4).map((viewer) => (
-                <div
-                  key={viewer.userId}
-                  className="flex h-6 w-6 items-center justify-center rounded-full border border-card bg-accent text-[10px] font-semibold text-accent-foreground"
-                  title={`${viewer.name} viewing`}
-                >
-                  {viewer.name
-                    .split(" ")
-                    .map((p) => p[0])
-                    .join("")
-                    .slice(0, 2)
-                    .toUpperCase()}
-                </div>
+                <Avatar key={viewer.userId} id={viewer.userId} name={viewer.name} />
               ))}
             </div>
           )}
-
-          {/* Assignee Dropdown */}
           <select
             aria-label="Assign conversation"
             value={conversation.assignedToUserId ?? ""}
@@ -434,7 +399,7 @@ export function InboxThreadPane({
                 assignedToUserId: val ? val : null,
               });
             }}
-            className="h-8 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            className={cn(SELECT, "h-8 w-auto max-w-40 text-[13px]")}
           >
             <option value="">Unassigned</option>
             {(members ?? []).map((m) => (
@@ -443,10 +408,7 @@ export function InboxThreadPane({
               </option>
             ))}
           </select>
-
-          {/* Open / Closed Toggle */}
           <Button
-            type="button"
             variant="outline"
             size="sm"
             onClick={() =>
@@ -455,24 +417,10 @@ export function InboxThreadPane({
                 status: conversation.status === "open" ? "closed" : "open",
               })
             }
-            className="h-8 gap-1.5 text-xs"
           >
-            {conversation.status === "open" ? (
-              <>
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                Close
-              </>
-            ) : (
-              <>
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reopen
-              </>
-            )}
+            {conversation.status === "open" ? "Close" : "Reopen"}
           </Button>
-
-          {/* Take Over / Hand Back to AI */}
           <Button
-            type="button"
             variant={conversation.mode === "ai" ? "default" : "outline"}
             size="sm"
             onClick={() =>
@@ -481,44 +429,27 @@ export function InboxThreadPane({
                 mode: conversation.mode === "ai" ? "human" : "ai",
               })
             }
-            className="h-8 gap-1.5 text-xs"
           >
-            {conversation.mode === "ai" ? (
-              <>
-                <UserCheck className="h-3.5 w-3.5" />
-                Take Over
-              </>
-            ) : (
-              <>
-                <Bot className="h-3.5 w-3.5" />
-                Hand Back to AI
-              </>
-            )}
+            {conversation.mode === "ai" ? "Take over" : "Hand back to AI"}
           </Button>
         </div>
       </header>
 
-      {/* Messages */}
-      <div className="flex-1 space-y-4 overflow-y-auto p-5">
+      <div aria-live="polite" className="flex-1 space-y-6 overflow-y-auto p-4 @3xl/main:p-6">
         {messages.length === 0 ? (
-          <div className="rounded-xl border border-border bg-card p-6 text-center text-xs text-muted-foreground">
-            No messages in this thread yet.
-          </div>
+          <p className="text-sm text-muted-foreground">No messages yet.</p>
         ) : (
           messages.map((message) => {
             if (message.role === "user") {
               return (
-                <div key={message.id} className="flex flex-col items-start gap-1">
-                  <span className="px-1 text-[11px] font-medium text-muted-foreground">
-                    {visitorDisplay}
-                  </span>
-                  <div className="max-w-[78%] rounded-2xl rounded-tl-sm border border-border bg-card px-4 py-2.5 text-sm leading-relaxed text-foreground">
+                <div key={message.id} className="space-y-2">
+                  <span className="signal-label block">{visitorDisplay}</span>
+                  <div className="max-w-[85%] border-l border-rule pl-3.5 text-sm leading-6 break-words whitespace-pre-wrap">
                     {getMessageText(message)}
                   </div>
                 </div>
               );
             }
-
             if (message.role === "assistant") {
               return (
                 <AgentThreadBubble
@@ -528,30 +459,28 @@ export function InboxThreadPane({
                 />
               );
             }
-
             return null;
           })
         )}
-
         {presenceSnapshot.visitorTyping && (
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
-              {visitorDisplay} is typing…
-            </span>
+          <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+            <PendingBars />
+            {visitorDisplay} is typing
           </div>
         )}
         <div ref={scrollEndRef} />
       </div>
 
-      {/* Composer */}
-      <div className="border-t border-border bg-card p-4">
+      <div className="border-t border-rule p-4">
         {sendError && (
-          <p className="mb-2 text-xs text-destructive">{sendError}</p>
+          <p role="alert" className={cn(ERROR_TEXT, "mb-2")}>
+            {sendError}
+          </p>
         )}
-        <div className="flex items-end gap-2.5">
+        <div className="flex items-end gap-2">
           <textarea
             rows={2}
+            aria-label="Reply"
             value={replyText}
             onChange={(e) => {
               const val = e.target.value;
@@ -571,34 +500,22 @@ export function InboxThreadPane({
                 void handleSend();
               }
             }}
-            placeholder="Write a reply to the customer..."
-            className="min-h-[60px] flex-1 resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            placeholder="Write a reply"
+            className={cn(TEXTAREA, "min-h-16 flex-1 resize-none")}
           />
           <Button
-            type="button"
             onClick={() => void handleSend()}
             disabled={!replyText.trim() || isSending}
-            className="h-10 gap-1.5 px-4"
           >
-            {isSending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Send className="h-4 w-4" />
-            )}
-            Send
+            {isSending ? "Sending" : "Send"}
           </Button>
         </div>
-        <p className="mt-1.5 text-[11px] text-muted-foreground">
-          Sending a reply automatically switches this conversation to Human
-          mode · Press{" "}
-          <kbd className="rounded border border-border bg-muted px-1 py-0.5 font-mono text-[10px]">
-            Enter
-          </kbd>{" "}
-          to send,{" "}
-          <kbd className="rounded border border-border bg-muted px-1 py-0.5 font-mono text-[10px]">
-            Shift+Enter
-          </kbd>{" "}
-          for a new line
+        <p className={cn(HELP_TEXT, "mt-2")}>
+          {conversation.mode === "ai" && "Replying takes over from the AI. "}
+          <span className="pointer-coarse:hidden">
+            <kbd className="data text-[11px]">Enter</kbd> sends,{" "}
+            <kbd className="data text-[11px]">Shift Enter</kbd> adds a line.
+          </span>
         </p>
       </div>
     </section>

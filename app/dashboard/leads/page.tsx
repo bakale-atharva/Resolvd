@@ -1,12 +1,21 @@
 "use client";
 
 import { useConvex, usePaginatedQuery, useQuery } from "convex/react";
-import { Download, Loader2, Plus, Search, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ActivityBand } from "@/components/datamatics/ActivityBand";
+import { padCount } from "@/components/datamatics/format";
+import { PageHeader } from "@/components/datamatics/PageHeader";
+import { PageSkeleton } from "@/components/datamatics/Skeleton";
+import { StateFrame } from "@/components/datamatics/StateFrame";
+import { GUTTER, INPUT, SELECT } from "@/components/datamatics/styles";
 import { AddLeadPanel } from "@/components/leads/AddLeadPanel";
+import { ImportLeadsDialog } from "@/components/leads/ImportLeadsDialog";
+import { LeadPanel } from "@/components/leads/LeadPanel";
 import { LeadsTable } from "@/components/leads/LeadsTable";
 import {
   LEAD_SOURCES,
+  type Lead,
   type LeadSource,
   type LeadStatus,
 } from "@/components/leads/leadMeta";
@@ -39,9 +48,12 @@ export default function LeadsPage() {
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [sourceFilter, setSourceFilter] = useState<"all" | LeadSource>("all");
+  const [serviceFilter, setServiceFilter] = useState("all");
   const [searchInput, setSearchInput] = useState("");
   const [order, setOrder] = useState<"asc" | "desc">("desc");
   const [addOpen, setAddOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [opened, setOpened] = useState<Lead | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
 
@@ -50,14 +62,19 @@ export default function LeadsPage() {
   const filters = {
     ...(statusFilter !== "all" ? { status: statusFilter } : {}),
     ...(sourceFilter !== "all" ? { source: sourceFilter } : {}),
+    ...(serviceFilter !== "all" ? { service: serviceFilter } : {}),
     ...(search ? { search } : {}),
   };
 
   const counts = useQuery(api.leads.getLeadCounts, hasWorkspace ? {} : "skip");
+  const services = useQuery(
+    api.leads.listLeadServices,
+    hasWorkspace ? {} : "skip",
+  );
   const { results, status, loadMore } = usePaginatedQuery(
     api.leads.listLeads,
     hasWorkspace ? { ...filters, order } : "skip",
-    { initialNumItems: 25 },
+    { initialNumItems: 50 },
   );
 
   async function handleExport() {
@@ -83,85 +100,77 @@ export default function LeadsPage() {
           : `Exported ${result.rowCount.toLocaleString()} lead${result.rowCount === 1 ? "" : "s"}.`,
       );
     } catch {
-      setExportNotice("Export failed. Please try again.");
+      setExportNotice("Couldn't export the leads. Check your connection and try again.");
     } finally {
       setExporting(false);
     }
   }
 
-  if (currentWorkspace === undefined) {
-    return (
-      <div className="flex min-h-[50vh] items-center justify-center gap-2.5 text-sm text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin text-primary" />
-        Loading leads...
-      </div>
-    );
+  function clearFilters() {
+    setStatusFilter("all");
+    setSourceFilter("all");
+    setServiceFilter("all");
+    setSearchInput("");
   }
+
+  if (currentWorkspace === undefined) return <PageSkeleton />;
 
   if (!currentWorkspace?.workspace) {
     return (
-      <div className="mx-auto max-w-lg py-12 text-center text-sm text-muted-foreground">
-        Select or create a workspace to manage leads.
+      <div className={cn("py-8", GUTTER)}>
+        <StateFrame
+          title="No workspace selected"
+          body="Pick or create a workspace in the top bar to see its leads."
+        />
       </div>
     );
   }
 
   const hasActiveFilters =
-    statusFilter !== "all" || sourceFilter !== "all" || Boolean(search);
+    statusFilter !== "all" ||
+    sourceFilter !== "all" ||
+    serviceFilter !== "all" ||
+    Boolean(search);
+  // The open lead can leave the list, for example when its status no longer
+  // matches the filter. The panel then keeps showing the last known copy.
+  const openLead =
+    opened && (results.find((lead) => lead._id === opened._id) ?? opened);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-foreground">
-            Leads
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Contacts captured by your widget, moved from first touch to closed.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            onClick={handleExport}
-            disabled={exporting}
-            className="gap-1.5"
-          >
-            {exporting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Download className="h-4 w-4" />
-            )}
-            Export CSV
-          </Button>
-          <Button onClick={() => setAddOpen(true)} className="gap-1.5">
-            <Plus className="h-4 w-4" />
-            Add lead
-          </Button>
-        </div>
-      </div>
+    <>
+      <PageHeader
+        title="Leads"
+        meta={
+          counts && (
+            <>
+              {counts.total} leads
+              <br />
+              {counts.new} new
+            </>
+          )
+        }
+        actions={
+          <>
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              Import CSV
+            </Button>
+            <Button variant="outline" onClick={handleExport} disabled={exporting}>
+              {exporting ? "Exporting" : "Export CSV"}
+            </Button>
+            <Button onClick={() => setAddOpen(true)}>Add lead</Button>
+          </>
+        }
+        signal={<ActivityBand />}
+      />
 
-      {exportNotice && (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5 text-xs text-muted-foreground"
-        >
-          {exportNotice}
-          <button
-            type="button"
-            onClick={() => setExportNotice(null)}
-            className="rounded p-0.5 hover:bg-muted hover:text-foreground"
-            aria-label="Dismiss"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-
-      {addOpen && <AddLeadPanel onClose={() => setAddOpen(false)} />}
-
-      {/* Pipeline summary doubles as the status filter */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" role="tablist" aria-label="Filter by status">
+      <div
+        role="group"
+        aria-label="Filter by status"
+        className={cn(
+          "flex gap-6 overflow-x-auto border-b border-rule [scrollbar-width:none]",
+          GUTTER,
+        )}
+      >
         {PIPELINE.map((stage) => {
           const active = statusFilter === stage.key;
           const count = counts?.[stage.countKey];
@@ -169,87 +178,123 @@ export default function LeadsPage() {
             <button
               key={stage.key}
               type="button"
-              role="tab"
-              aria-selected={active}
+              aria-pressed={active}
               onClick={() => setStatusFilter(stage.key)}
               className={cn(
-                "rounded-xl border bg-card px-4 py-3 text-left transition-colors",
+                "shrink-0 border-b py-3 text-sm focus-visible:-outline-offset-2",
                 active
-                  ? "border-primary/40 ring-1 ring-primary/30"
-                  : "border-border hover:border-foreground/20",
+                  ? "border-foreground text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
               )}
             >
-              <div
-                className={cn(
-                  "text-xs font-medium",
-                  active ? "text-primary" : "text-muted-foreground",
-                )}
-              >
-                {stage.label}
-              </div>
-              <div className="mt-1 text-2xl font-semibold tabular-nums tracking-[-0.02em] text-foreground">
-                {count === undefined ? (
-                  <span className="text-muted-foreground/40">–</span>
-                ) : (
-                  count.toLocaleString()
-                )}
-              </div>
+              {stage.label}
+              <span className="data ml-2 text-[12px]">
+                {count === undefined ? "" : padCount(count)}
+              </span>
             </button>
           );
         })}
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
-        <div className="flex flex-col gap-3 border-b border-border p-3 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="search"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search name, email, or phone"
-              aria-label="Search leads"
-              className="h-9 w-full rounded-md border border-border bg-background pl-9 pr-3 text-sm placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            />
-          </div>
-          <select
-            value={sourceFilter}
-            onChange={(e) => setSourceFilter(e.target.value as "all" | LeadSource)}
-            aria-label="Filter by source"
-            className="h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-2 border-b border-border py-3",
+          GUTTER,
+        )}
+      >
+        <input
+          type="search"
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          placeholder="Search leads"
+          aria-label="Search leads"
+          className={cn(INPUT, "w-full @xl/main:w-72")}
+        />
+        <select
+          value={serviceFilter}
+          onChange={(e) => setServiceFilter(e.target.value)}
+          aria-label="Filter by service"
+          className={cn(SELECT, "w-auto max-w-full")}
+        >
+          <option value="all">All services</option>
+          {services?.map((service) => (
+            <option key={service} value={service}>
+              {service}
+            </option>
+          ))}
+        </select>
+        <select
+          value={sourceFilter}
+          onChange={(e) => setSourceFilter(e.target.value as "all" | LeadSource)}
+          aria-label="Filter by source"
+          className={cn(SELECT, "w-auto max-w-full")}
+        >
+          <option value="all">All sources</option>
+          {LEAD_SOURCES.map((s) => (
+            <option key={s.value} value={s.value}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+        {hasActiveFilters && (
+          <Button variant="ghost" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        )}
+      </div>
+
+      {exportNotice && (
+        <div
+          role="status"
+          className={cn(
+            "flex min-h-11 items-center justify-between gap-3 border-b border-border text-sm text-muted-foreground",
+            GUTTER,
+          )}
+        >
+          {exportNotice}
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setExportNotice(null)}
+            aria-label="Dismiss"
           >
-            <option value="all">All sources</option>
-            {LEAD_SOURCES.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-          {hasActiveFilters && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setStatusFilter("all");
-                setSourceFilter("all");
-                setSearchInput("");
-              }}
-            >
+            <X aria-hidden />
+          </Button>
+        </div>
+      )}
+
+      <LeadsTable
+        leads={results}
+        paginationStatus={status}
+        onLoadMore={() => loadMore(50)}
+        onOpen={setOpened}
+        order={order}
+        onToggleOrder={() => setOrder((o) => (o === "desc" ? "asc" : "desc"))}
+        isSearching={Boolean(search)}
+        hasActiveFilters={hasActiveFilters}
+        emptyActions={
+          hasActiveFilters ? (
+            <Button variant="outline" onClick={clearFilters}>
               Clear filters
             </Button>
-          )}
-        </div>
+          ) : (
+            <>
+              <Button onClick={() => setAddOpen(true)}>Add lead</Button>
+              <Button variant="outline" onClick={() => setImportOpen(true)}>
+                Import CSV
+              </Button>
+            </>
+          )
+        }
+      />
 
-        <LeadsTable
-          leads={results}
-          paginationStatus={status}
-          onLoadMore={() => loadMore(25)}
-          order={order}
-          onToggleOrder={() => setOrder((o) => (o === "desc" ? "asc" : "desc"))}
-          isSearching={Boolean(search)}
-          hasActiveFilters={hasActiveFilters}
-        />
-      </div>
-    </div>
+      <LeadPanel
+        lead={openLead}
+        onClose={() => setOpened(null)}
+        onChange={setOpened}
+      />
+      <AddLeadPanel open={addOpen} onClose={() => setAddOpen(false)} />
+      <ImportLeadsDialog open={importOpen} onClose={() => setImportOpen(false)} />
+    </>
   );
 }
