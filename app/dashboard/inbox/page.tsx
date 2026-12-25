@@ -57,11 +57,11 @@ function InboxPageContent() {
   }
 
   return (
-    <div className="h-[calc(100vh-8.5rem)] min-h-[560px] overflow-hidden rounded-xl border border-border bg-card grid grid-cols-1 lg:grid-cols-[340px_1fr]">
+    <div className="grid h-full grid-cols-1 overflow-hidden @3xl/main:grid-cols-[340px_minmax(0,1fr)]">
       <div
         className={cn(
-          "h-full overflow-hidden",
-          mobileShowThread ? "hidden lg:block" : "block",
+          "h-full min-w-0 overflow-hidden",
+          mobileShowThread ? "hidden @3xl/main:block" : "block",
         )}
       >
         <InboxConversationList
@@ -80,8 +80,8 @@ function InboxPageContent() {
 
       <div
         className={cn(
-          "h-full overflow-hidden",
-          mobileShowThread ? "block" : "hidden lg:block",
+          "h-full min-w-0 overflow-hidden",
+          mobileShowThread ? "block" : "hidden @3xl/main:block",
         )}
       >
         <InboxThreadPane
