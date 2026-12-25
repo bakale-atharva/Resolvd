@@ -5,7 +5,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is(.dark *):not(.light *));
 
 /*
  * Datamatics. Pure black and white at data density: hairline rules,
@@ -215,7 +215,8 @@
     scrollbar-width: thin;
   }
   html.dark { color-scheme: dark; }
-  .light { color-scheme: light; }
+  .light { color-scheme: light; scrollbar-color: var(--rule) transparent; }
+  .light * { scrollbar-width: thin; }
   body {
     @apply bg-background text-foreground;
     font-feature-settings: "tnum" 1, "ss01" 1;

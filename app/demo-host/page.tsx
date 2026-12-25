@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "convex/react";
+import { useConvexAuth, useQuery } from "convex/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CodeBlock } from "@/components/datamatics/CodeBlock";
@@ -17,7 +17,16 @@ declare global {
 }
 
 export default function DemoHostPage() {
-  const currentWorkspace = useQuery(api.workspaces.getCurrentWorkspace);
+  // This page is public: only signed-in visitors have a workspace to look up.
+  const { isAuthenticated, isLoading } = useConvexAuth();
+  const currentWorkspace = useQuery(
+    api.workspaces.getCurrentWorkspace,
+    isAuthenticated ? {} : "skip",
+  );
+  const demoWorkspace = useQuery(
+    api.seed.getDemoWorkspace,
+    isLoading || isAuthenticated ? "skip" : {},
+  );
   const [workspaceIdInput, setWorkspaceIdInput] = useState<string | null>(null);
   const [mountedOverride, setMountedOverride] = useState<string | null>(null);
 
@@ -31,6 +40,7 @@ export default function DemoHostPage() {
     mountedOverride ??
     urlWorkspaceId ??
     currentWorkspace?.workspace?._id ??
+    demoWorkspace?.workspaceId ??
     null;
 
   const inputValue = workspaceIdInput ?? mountedWorkspaceId ?? "";
