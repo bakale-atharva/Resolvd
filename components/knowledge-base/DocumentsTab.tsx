@@ -1,25 +1,29 @@
 "use client";
 
 import { useAction, useMutation, useQuery } from "convex/react";
-import {
-  AlertCircle,
-  CheckCircle2,
-  FileText,
-  Loader2,
-  Search,
-  Sparkles,
-  Trash2,
-  UploadCloud,
-} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { QuotaUpgradeBanner } from "@/components/billing/QuotaUpgradeBanner";
+import { SettingsSection } from "@/components/datamatics/PageHeader";
+import { Segmented } from "@/components/datamatics/Segmented";
+import { SkeletonRows } from "@/components/datamatics/Skeleton";
+import {
+  ERROR_TEXT,
+  GUTTER,
+  HELP_TEXT,
+  INPUT,
+  TABLE_ROW,
+} from "@/components/datamatics/styles";
 import { Button } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { RetrievalMatch } from "@/convex/rag";
 import { cn } from "@/lib/utils";
+import { SourceState } from "./SourceState";
 
 type SourceFilter = "all" | "article" | "document" | "website";
+
+const COLUMNS =
+  "grid min-h-11 grid-cols-[minmax(0,1fr)_auto_auto] gap-4 py-1.5 @3xl/main:grid-cols-[minmax(0,1fr)_120px_90px_72px]";
 
 export function DocumentsTab() {
   const [now, setNow] = useState<number | null>(null);
@@ -137,293 +141,203 @@ export function DocumentsTab() {
     }
   };
 
+  const limitError = uploadError?.includes("Plan limit reached")
+    ? uploadError
+    : null;
+
   return (
-    <div className="grid gap-6 lg:grid-cols-12">
-      {/* Left Column: Uploader & Document List */}
-      <div className="space-y-6 lg:col-span-7">
-        {(kbAtLimit ||
-          (uploadError && uploadError.includes("Plan limit reached"))) && (
-          <QuotaUpgradeBanner
-            variant="limit"
-            title="Knowledge base limit reached"
-            description={
-              uploadError && uploadError.includes("Plan limit reached")
-                ? uploadError
-                : `Your ${usage?.planName ?? "current"} plan allows up to ${usage?.usage.kbItems.limit ?? 10} articles & documents.`
-            }
-          />
-        )}
-
-        <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragging(false);
-            if (e.dataTransfer.files.length > 0) {
-              void uploadFiles(e.dataTransfer.files);
-            }
-          }}
-          className={cn(
-            "rounded-xl border border-dashed p-8 text-center transition-colors",
-            dragging
-              ? "border-primary bg-accent/40"
-              : "border-border bg-card hover:border-primary/50",
+    <>
+      <SettingsSection
+        title="Upload documents"
+        description="Markdown, plain text or PDF. Each file is split into passages the AI can quote."
+      >
+        <div className="space-y-4">
+          {(kbAtLimit || limitError) && (
+            <QuotaUpgradeBanner
+              variant="limit"
+              title="Knowledge base limit reached"
+              description={
+                limitError ??
+                `The ${usage?.planName ?? "current"} plan holds ${usage?.usage.kbItems.limit ?? 10} articles and documents.`
+              }
+            />
           )}
-        >
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept=".md,.txt,.pdf,text/markdown,text/plain,application/pdf"
-            className="hidden"
-            onChange={(e) => {
-              if (e.target.files) void uploadFiles(e.target.files);
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
             }}
-          />
-
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg bg-accent text-accent-foreground">
-            {uploading ? (
-              <Loader2 className="h-5 w-5 animate-spin" />
-            ) : (
-              <UploadCloud className="h-5 w-5" />
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              if (e.dataTransfer.files.length > 0) {
+                void uploadFiles(e.dataTransfer.files);
+              }
+            }}
+            className={cn(
+              "flex flex-wrap items-center justify-between gap-4 border border-dashed p-5",
+              dragging ? "border-foreground bg-tile" : "border-input",
             )}
-          </div>
-
-          <h2 className="mt-3 text-sm font-semibold text-foreground">
-            Upload knowledge base documents
-          </h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Drag and drop <span className="font-mono">.md</span>,{" "}
-            <span className="font-mono">.txt</span>, or{" "}
-            <span className="font-mono">.pdf</span> files here, or browse from
-            your computer.
-          </p>
-
-          <div className="mt-4">
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              aria-label="Document files"
+              accept=".md,.txt,.pdf,text/markdown,text/plain,application/pdf"
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files) void uploadFiles(e.target.files);
+              }}
+            />
+            <p className="text-sm">
+              Drop files here{" "}
+              <span className="data text-[12px] text-muted-foreground">
+                .md .txt .pdf
+              </span>
+            </p>
             <Button
               type="button"
               variant="outline"
-              size="sm"
               disabled={uploading}
               onClick={() => fileInputRef.current?.click()}
             >
-              {uploading ? "Uploading..." : "Select Files"}
+              {uploading ? "Uploading" : "Choose files"}
             </Button>
           </div>
+          {uploadError && !limitError && (
+            <p role="alert" className={ERROR_TEXT}>
+              {uploadError}
+            </p>
+          )}
         </div>
+      </SettingsSection>
 
-        {uploadError && (
-          <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive">
-            {uploadError}
+      <section className="border-b border-rule">
+        <h2 className={cn("signal-label border-b border-rule pt-6 pb-3", GUTTER)}>
+          Documents
+          {documents && ` / ${String(documents.length).padStart(2, "0")}`}
+        </h2>
+        {documents === undefined ? (
+          <SkeletonRows
+            rows={3}
+            className={COLUMNS}
+            columns={["w-40", "w-20", "w-14"]}
+          />
+        ) : documents.length === 0 ? (
+          <p className={cn(HELP_TEXT, "py-5", GUTTER)}>
+            No documents yet. Upload one above.
+          </p>
+        ) : (
+          <div role="list" aria-label="Documents">
+            {documents.map((doc) => (
+              <div
+                key={doc._id}
+                role="listitem"
+                className={cn(TABLE_ROW, COLUMNS)}
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-sm">{doc.name}</div>
+                  {doc.errorMessage && (
+                    <div className={ERROR_TEXT}>{doc.errorMessage}</div>
+                  )}
+                </div>
+                <SourceState status={doc.status} />
+                <span className="data hidden text-[12px] text-muted-foreground @3xl/main:block">
+                  {doc.chunkCount !== undefined &&
+                    `${doc.chunkCount} passage${doc.chunkCount === 1 ? "" : "s"}`}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    void deleteDocumentSource({ sourceId: doc._id })
+                  }
+                  className="text-destructive hover:text-destructive"
+                  aria-label={`Delete ${doc.name}`}
+                >
+                  Delete
+                </Button>
+              </div>
+            ))}
           </div>
         )}
+      </section>
 
-        {/* Uploaded Documents List */}
-        <div className="rounded-xl border border-border bg-card">
-          <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
-            <h3 className="text-sm font-semibold text-foreground">
-              Uploaded Documents
-            </h3>
-            <span className="tabular-nums text-xs text-muted-foreground">
-              {documents ? `${documents.length} file${documents.length === 1 ? "" : "s"}` : "—"}
-            </span>
+      <SettingsSection
+        title="Test a question"
+        description="See which passages the AI would find in your articles, documents and websites."
+      >
+        <form onSubmit={handleSearch} className="space-y-3">
+          <div className="flex gap-2">
+            <input
+              type="text"
+              aria-label="Customer question"
+              value={queryText}
+              onChange={(e) => setQueryText(e.target.value)}
+              placeholder="How do I cancel my plan?"
+              className={INPUT}
+            />
+            <Button type="submit" disabled={searching || !queryText.trim()}>
+              {searching ? "Searching" : "Search"}
+            </Button>
           </div>
-
-          {documents === undefined ? (
-            <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin text-primary" />
-              <span>Loading documents...</span>
-            </div>
-          ) : documents.length === 0 ? (
-            <div className="p-8 text-center text-xs text-muted-foreground">
-              No documents uploaded yet. Upload a Markdown, text, or PDF file to
-              chunk and index it into RAG.
-            </div>
-          ) : (
-            <div className="divide-y divide-border">
-              {documents.map((doc) => (
-                <div
-                  key={doc._id}
-                  className="flex items-center justify-between gap-4 px-5 py-3.5"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border bg-muted/40 text-muted-foreground">
-                      <FileText className="h-4 w-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-foreground">
-                        {doc.name}
-                      </p>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        {doc.status === "ready" && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground">
-                            <CheckCircle2 className="h-3 w-3" />
-                            Ready
-                          </span>
-                        )}
-                        {(doc.status === "processing" ||
-                          doc.status === "pending") && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground">
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                            Processing
-                          </span>
-                        )}
-                        {doc.status === "failed" && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
-                            <AlertCircle className="h-3 w-3" />
-                            Failed
-                          </span>
-                        )}
-                        {doc.chunkCount !== undefined && (
-                          <span className="tabular-nums">
-                            {doc.chunkCount} chunk
-                            {doc.chunkCount === 1 ? "" : "s"}
-                          </span>
-                        )}
-                        {doc.errorMessage && (
-                          <span className="truncate text-destructive">
-                            {doc.errorMessage}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      void deleteDocumentSource({ sourceId: doc._id })
-                    }
-                    className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    aria-label={`Delete ${doc.name}`}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Right Column: Inline Retrieval Playground */}
-      <div className="lg:col-span-5">
-        <div className="rounded-xl border border-border bg-card p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-primary" />
-            <h3 className="text-sm font-semibold text-foreground">
-              Retrieval Playground
-            </h3>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Test semantic search across your workspace&apos;s indexed articles,
-            documents, and crawled web pages.
+          <Segmented
+            label="Source"
+            name="retrieval-source"
+            value={sourceFilter}
+            onChange={setSourceFilter}
+            className="max-w-full overflow-x-auto"
+            options={[
+              { value: "all", label: "All" },
+              { value: "article", label: "Articles" },
+              { value: "document", label: "Docs", ariaLabel: "Documents" },
+              { value: "website", label: "Web", ariaLabel: "Websites" },
+            ]}
+          />
+        </form>
+        {searchError && (
+          <p role="alert" className={cn(ERROR_TEXT, "mt-4")}>
+            {searchError}
           </p>
-
-          <form onSubmit={handleSearch} className="space-y-3">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="text"
-                value={queryText}
-                onChange={(e) => setQueryText(e.target.value)}
-                placeholder="Ask a customer question..."
-                className="h-9 w-full rounded-md border border-border bg-background pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-1">
-                {(["all", "article", "document", "website"] as const).map(
-                  (filter) => (
-                    <button
-                      key={filter}
-                      type="button"
-                      onClick={() => setSourceFilter(filter)}
-                      className={cn(
-                        "rounded-full px-2.5 py-1 text-[11px] font-medium capitalize transition-colors",
-                        sourceFilter === filter
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-                      )}
-                    >
-                      {filter}
-                    </button>
-                  ),
-                )}
-              </div>
-
-              <Button
-                type="submit"
-                size="sm"
-                disabled={searching || !queryText.trim()}
-              >
-                {searching && (
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                )}
-                Test Query
-              </Button>
-            </div>
-          </form>
-
-          {searchError && (
-            <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              {searchError}
-            </div>
-          )}
-
-          {matches !== null && (
-            <div className="space-y-2.5 border-t border-border pt-4">
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>Matched chunks</span>
-                <span className="tabular-nums font-medium">
-                  {matches.length} result{matches.length === 1 ? "" : "s"}
-                </span>
-              </div>
-
-              {matches.length === 0 ? (
-                <p className="rounded-lg border border-border bg-muted/30 p-4 text-center text-xs text-muted-foreground">
-                  No matching chunks found for this query.
-                </p>
-              ) : (
-                <div className="max-h-[420px] space-y-2.5 overflow-y-auto pr-1">
-                  {matches.map((match, idx) => (
-                    <div
-                      key={`${match.entryId}-${idx}`}
-                      className="rounded-lg border border-border bg-background p-3 space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-xs font-semibold text-foreground">
-                          {match.title}
-                        </span>
-                        <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-accent-foreground">
-                          {(match.score * 100).toFixed(1)}%
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                        <span className="rounded bg-secondary px-1.5 py-0.5 capitalize">
-                          {match.sourceType}
-                        </span>
-                        {match.url && (
-                          <span className="truncate font-mono">{match.url}</span>
-                        )}
-                      </div>
-                      <p className="line-clamp-4 whitespace-pre-wrap text-xs leading-relaxed text-foreground/85">
-                        {match.text}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+        )}
+        {matches !== null && (
+          <div aria-live="polite" className="mt-6">
+            <h3 className="signal-label border-b border-rule pb-3">
+              Passages / {String(matches.length).padStart(2, "0")}
+            </h3>
+            {matches.length === 0 ? (
+              <p className={cn(HELP_TEXT, "pt-4")}>
+                Nothing found. The AI would have no source for this answer.
+              </p>
+            ) : (
+              matches.map((match, idx) => (
+                <article
+                  key={`${match.entryId}-${idx}`}
+                  className="border-b border-border py-4"
+                >
+                  <div className="flex items-baseline justify-between gap-4">
+                    <h4 className="truncate text-sm font-medium">
+                      {match.title}
+                    </h4>
+                    <span className="data shrink-0 text-[12px]">
+                      {(match.score * 100).toFixed(1)}%
+                    </span>
+                  </div>
+                  <div className="data truncate text-[11px] leading-5 text-muted-foreground">
+                    {match.sourceType}
+                    {match.url && ` · ${match.url}`}
+                  </div>
+                  <p className="mt-2 line-clamp-4 max-w-[72ch] text-sm leading-6 whitespace-pre-wrap">
+                    {match.text}
+                  </p>
+                </article>
+              ))
+            )}
+          </div>
+        )}
+      </SettingsSection>
+    </>
   );
 }

@@ -2,24 +2,17 @@
 
 import { useAuth } from "@clerk/nextjs";
 import { useQuery } from "convex/react";
-import {
-  ArrowLeft,
-  Check,
-  CheckCircle2,
-  Code2,
-  Copy,
-  ExternalLink,
-  Loader2,
-  Paintbrush,
-  Radio,
-  RefreshCw,
-  ShieldAlert,
-} from "lucide-react";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
+import { AdminRequired } from "@/components/dashboard/AdminRequired";
+import { CodeBlock } from "@/components/datamatics/CodeBlock";
+import { PageHeader, SettingsSection } from "@/components/datamatics/PageHeader";
+import { PageSkeleton } from "@/components/datamatics/Skeleton";
+import { StageGauge } from "@/components/datamatics/StageGauge";
+import { HELP_TEXT } from "@/components/datamatics/styles";
+import { Tabs } from "@/components/datamatics/Tabs";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
-import { cn } from "@/lib/utils";
 
 type FrameworkTab = "html" | "nextjs" | "react";
 
@@ -83,24 +76,24 @@ const FRAMEWORK_META: Record<
     label: "Plain HTML",
     filename: "index.html",
     instructions:
-      "Paste this script tag right before the closing </body> tag on every page where the widget should appear.",
+      "Paste this before the closing </body> tag on every page that should show the widget.",
   },
   nextjs: {
     label: "Next.js",
     filename: "app/layout.tsx",
     instructions:
-      "Add next/script to your root App Router layout so the widget loads after hydration without blocking rendering.",
+      "Add this to your root layout. The widget loads after the page does.",
   },
   react: {
     label: "React",
     filename: "src/components/ResolvdWidget.tsx",
     instructions:
-      "Mount this component once near the root of your SPA. It cleans up the widget root automatically on unmount.",
+      "Render this component once, near the root of your app.",
   },
 };
 
 function formatPingTimestamp(timestamp: number): string {
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat("en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(timestamp));
@@ -109,345 +102,122 @@ function formatPingTimestamp(timestamp: number): string {
 export default function InstallPage() {
   const { isLoaded, orgRole } = useAuth();
   const currentWorkspace = useQuery(api.workspaces.getCurrentWorkspace);
-  const effectiveRole = currentWorkspace?.role ?? orgRole;
-  const isAdmin = effectiveRole === "org:admin";
-
+  const isAdmin = (currentWorkspace?.role ?? orgRole) === "org:admin";
   const installStatus = useQuery(
     api.widgetConfig.getWidgetInstallStatus,
     currentWorkspace?.workspace && isAdmin ? {} : "skip",
   );
-
   const origin = useSyncExternalStore(
     noopSubscribe,
     () => window.location.origin,
     () => "",
   );
-
   const [activeTab, setActiveTab] = useState<FrameworkTab>("html");
-  const [copiedSnippet, setCopiedSnippet] = useState(false);
-  const [copiedId, setCopiedId] = useState(false);
   const [verifyCheckedAt, setVerifyCheckedAt] = useState<number | null>(null);
 
-  if (!isLoaded || currentWorkspace === undefined) {
-    return (
-      <div className="flex min-h-[320px] items-center justify-center">
-        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
+  if (!isLoaded || currentWorkspace === undefined) return <PageSkeleton />;
 
   if (!isAdmin) {
     return (
-      <div className="mx-auto max-w-lg py-12">
-        <div className="rounded-xl border border-border bg-card p-8 text-center">
-          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
-            <ShieldAlert className="h-5 w-5" />
-          </div>
-          <h1 className="mt-4 text-lg font-semibold text-foreground">
-            Admin access required
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Only <span className="font-mono text-foreground">org:admin</span>{" "}
-            members can view installation snippets and verify widget pings.
-          </p>
-          <div className="mt-6">
-            <Link href="/dashboard">
-              <Button variant="outline" size="sm" className="gap-2">
-                <ArrowLeft className="h-4 w-4" />
-                Back to overview
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </div>
+      <AdminRequired>
+        Ask an admin for the code that adds the chat widget to your site.
+      </AdminRequired>
     );
   }
 
   if (!currentWorkspace?.workspace || installStatus === undefined) {
-    return (
-      <div className="flex min-h-[320px] items-center justify-center">
-        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-      </div>
-    );
+    return <PageSkeleton />;
   }
 
   const { workspaceId, workspaceName, lastPingAt, lastPingOrigin } =
     installStatus;
-  const snippets = getSnippets(origin, workspaceId);
-  const activeSnippet = snippets[activeTab];
   const meta = FRAMEWORK_META[activeTab];
-
-  const hasPing = lastPingAt !== null;
   const pingedSinceCheck =
     verifyCheckedAt !== null &&
     lastPingAt !== null &&
     lastPingAt >= verifyCheckedAt - 5 * 60_000;
-
-  async function handleCopySnippet() {
-    try {
-      await navigator.clipboard.writeText(activeSnippet);
-      setCopiedSnippet(true);
-      setTimeout(() => setCopiedSnippet(false), 1800);
-    } catch {
-      // Ignore clipboard permission errors
-    }
-  }
-
-  async function handleCopyWorkspaceId() {
-    try {
-      await navigator.clipboard.writeText(workspaceId);
-      setCopiedId(true);
-      setTimeout(() => setCopiedId(false), 1800);
-    } catch {
-      // Ignore clipboard permission errors
-    }
-  }
-
-  function handleVerifyClick() {
-    setVerifyCheckedAt(Date.now());
-  }
+  const demoHref = `/demo-host?workspaceId=${workspaceId}`;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            Install Widget
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Embed Resolvd on{" "}
-            <span className="font-medium text-foreground">{workspaceName}</span>{" "}
-            in one step. Customizer changes apply automatically without
-            re-pasting code.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+    <>
+      <PageHeader
+        title="Install widget"
+        description={`Add ${workspaceName}'s chat to your site once. Later changes in the customizer appear without new code.`}
+        actions={
           <Link
-            href="/dashboard/customizer"
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
-            <Paintbrush className="h-3.5 w-3.5" />
-            Customize Widget
-          </Link>
-          <Link
-            href={`/demo-host?workspaceId=${workspaceId}`}
+            href={demoHref}
             target="_blank"
             rel="noopener noreferrer"
-            className={buttonVariants({ variant: "default", size: "sm" })}
+            className={buttonVariants({ variant: "outline" })}
           >
-            <ExternalLink className="h-3.5 w-3.5" />
-            Open Demo Host
+            Open demo page
           </Link>
-        </div>
-      </div>
+        }
+      />
 
-      {/* Workspace ID bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-5 py-3.5">
-        <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary/10 text-primary">
-            <Code2 className="h-4 w-4" />
-          </div>
-          <div>
-            <p className="text-xs font-medium text-muted-foreground">
-              Workspace ID
-            </p>
-            <p className="font-mono text-sm text-foreground">{workspaceId}</p>
-          </div>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleCopyWorkspaceId}
-          className="gap-1.5"
-        >
-          {copiedId ? (
-            <>
-              <Check className="h-3.5 w-3.5 text-primary" />
-              Copied ID
-            </>
-          ) : (
-            <>
-              <Copy className="h-3.5 w-3.5" />
-              Copy ID
-            </>
+      <SettingsSection title="Add the code" description={meta.instructions}>
+        <Tabs
+          label="Framework"
+          value={activeTab}
+          onChange={setActiveTab}
+          className="mb-5"
+          options={(Object.keys(FRAMEWORK_META) as FrameworkTab[]).map(
+            (tab) => ({ value: tab, label: FRAMEWORK_META[tab].label }),
           )}
-        </Button>
-      </div>
+        />
+        <CodeBlock
+          key={activeTab}
+          code={getSnippets(origin, workspaceId)[activeTab]}
+          label={meta.filename}
+        />
+      </SettingsSection>
 
-      {/* Framework snippets */}
-      <section className="overflow-hidden rounded-xl border border-border bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
-          <div
-            role="tablist"
-            aria-label="Framework installation snippets"
-            className="flex items-center gap-1 rounded-lg bg-muted p-1"
-          >
-            {(Object.keys(FRAMEWORK_META) as FrameworkTab[]).map((tab) => {
-              const active = activeTab === tab;
-              return (
-                <button
-                  key={tab}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActiveTab(tab)}
-                  className={cn(
-                    "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                    active
-                      ? "bg-card text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {FRAMEWORK_META[tab].label}
-                </button>
-              );
-            })}
+      <SettingsSection
+        title="Check it works"
+        description="The widget reports in whenever a page with it loads."
+      >
+        <dl className="border-t border-rule">
+          <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-border py-2">
+            <dt className="text-sm">Status</dt>
+            <dd className="inline-flex items-center gap-2 text-sm">
+              <StageGauge
+                stage={lastPingAt !== null ? "completed" : "unstarted"}
+              />
+              {lastPingAt !== null ? "Widget found" : "Not seen yet"}
+            </dd>
           </div>
-          <span className="font-mono text-xs text-muted-foreground">
-            {meta.filename}
-          </span>
-        </div>
-
-        <div className="space-y-4 p-5">
-          <p className="text-sm text-muted-foreground">{meta.instructions}</p>
-
-          <div className="relative">
-            <pre className="overflow-x-auto rounded-lg border border-border bg-muted/50 p-4 pr-24 font-mono text-xs leading-relaxed text-foreground">
-              <code>{activeSnippet}</code>
-            </pre>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleCopySnippet}
-              className="absolute right-3 top-3 gap-1.5 bg-card"
-            >
-              {copiedSnippet ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-primary" />
-                  Copied
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" />
-                  Copy
-                </>
-              )}
-            </Button>
+          <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-border py-2">
+            <dt className="text-sm">Last seen</dt>
+            <dd className="data text-[12px]">
+              {lastPingAt !== null ? formatPingTimestamp(lastPingAt) : "Never"}
+            </dd>
           </div>
-        </div>
-      </section>
-
-      {/* Verify Installation ping check */}
-      <section className="rounded-xl border border-border bg-card p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2.5">
-              <h2 className="text-base font-semibold text-foreground">
-                Verify Installation
-              </h2>
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
-                  hasPing
-                    ? "border-primary/20 bg-primary/10 text-primary"
-                    : "border-border bg-muted text-muted-foreground",
-                )}
-              >
-                <span
-                  className={cn(
-                    "h-1.5 w-1.5 rounded-full",
-                    hasPing ? "bg-primary" : "bg-muted-foreground/60",
-                  )}
-                />
-                {hasPing ? "Widget detected" : "Waiting for ping"}
-              </span>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              The embedded widget sends an automatic heartbeat when mounted on a
-              page. Load your site or test on the Demo Host to confirm.
-            </p>
+          <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-border py-2">
+            <dt className="text-sm">Site</dt>
+            <dd className="data text-[12px] break-all">
+              {lastPingOrigin ?? "None"}
+            </dd>
           </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleVerifyClick}
-            className="gap-1.5"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Verify Installation
+        </dl>
+        <div className="mt-5 flex flex-wrap items-center gap-4">
+          <Button type="button" onClick={() => setVerifyCheckedAt(Date.now())}>
+            Check now
           </Button>
+          <p role="status" className={HELP_TEXT}>
+            {verifyCheckedAt !== null &&
+              (pingedSinceCheck
+                ? "The widget is installed and reporting in."
+                : "Waiting for the widget. Open your site in another tab.")}
+          </p>
         </div>
+      </SettingsSection>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <div className="rounded-lg border border-border bg-muted/30 px-4 py-3">
-            <p className="text-xs font-medium text-muted-foreground">
-              Last Ping Received
-            </p>
-            <p className="mt-1 text-sm font-medium tabular-nums text-foreground">
-              {lastPingAt !== null
-                ? formatPingTimestamp(lastPingAt)
-                : "No pings recorded yet"}
-            </p>
-          </div>
-          <div className="rounded-lg border border-border bg-muted/30 px-4 py-3">
-            <p className="text-xs font-medium text-muted-foreground">
-              Detected Host Origin
-            </p>
-            <p className="mt-1 truncate font-mono text-sm text-foreground">
-              {lastPingOrigin ?? "—"}
-            </p>
-          </div>
-        </div>
-
-        {verifyCheckedAt !== null && (
-          <div
-            className={cn(
-              "mt-4 flex items-center gap-2.5 rounded-lg border px-4 py-3 text-sm",
-              pingedSinceCheck
-                ? "border-primary/25 bg-primary/5 text-foreground"
-                : "border-border bg-muted/40 text-muted-foreground",
-            )}
-          >
-            {pingedSinceCheck ? (
-              <>
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
-                <span>
-                  Installation verified — active widget ping received
-                  {lastPingOrigin ? (
-                    <>
-                      {" "}
-                      from{" "}
-                      <span className="font-mono text-xs text-foreground">
-                        {lastPingOrigin}
-                      </span>
-                    </>
-                  ) : null}
-                  .
-                </span>
-              </>
-            ) : (
-              <>
-                <Radio className="h-4 w-4 shrink-0 text-muted-foreground" />
-                <span>
-                  Listening in real time for a widget ping. Open your site or{" "}
-                  <Link
-                    href={`/demo-host?workspaceId=${workspaceId}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-medium text-primary hover:underline"
-                  >
-                    launch the Demo Host
-                  </Link>{" "}
-                  to trigger one immediately.
-                </span>
-              </>
-            )}
-          </div>
-        )}
-      </section>
-    </div>
+      <SettingsSection
+        title="Workspace ID"
+        description="The code above already includes it."
+      >
+        <CodeBlock code={workspaceId} label="ID" />
+      </SettingsSection>
+    </>
   );
 }
