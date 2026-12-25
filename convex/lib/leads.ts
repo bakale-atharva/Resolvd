@@ -2,6 +2,7 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { syncLeadInsert, syncLeadUpdate } from "./aggregates";
+import { findLeadProblem } from "./leadRules";
 
 export type LeadSource = Doc<"leads">["source"];
 export type LeadStatus = Doc<"leads">["status"];
@@ -27,19 +28,17 @@ export type LeadDetails = Pick<
   | "author"
 >;
 
-const DETAIL_TEXT_LIMITS = {
-  service: { label: "Service", max: 200 },
-  category: { label: "Category", max: 200 },
-  website: { label: "Website", max: 2048 },
-  address: { label: "Address", max: 500 },
-  reason: { label: "Reason", max: 5000 },
-  firstLine: { label: "First line", max: 5000 },
-  contactRoute: { label: "Contact route", max: 200 },
-  postUrl: { label: "Post URL", max: 2048 },
-  author: { label: "Author", max: 200 },
-} as const;
-
-type DetailTextKey = keyof typeof DETAIL_TEXT_LIMITS;
+const DETAIL_TEXT_KEYS = [
+  "service",
+  "category",
+  "website",
+  "address",
+  "reason",
+  "firstLine",
+  "contactRoute",
+  "postUrl",
+  "author",
+] as const;
 
 function clean(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
@@ -61,22 +60,15 @@ export function normalizeLeadContact(input: LeadContactInput) {
  * a stored one. Throws a `ConvexError` when a value is invalid.
  */
 export function normalizeLeadDetails(input: LeadDetails): LeadDetails {
+  const problem = findLeadProblem(input);
+  if (problem) throw new ConvexError(problem);
+
   const details: LeadDetails = {};
-  for (const key of Object.keys(DETAIL_TEXT_LIMITS) as DetailTextKey[]) {
+  for (const key of DETAIL_TEXT_KEYS) {
     const value = clean(input[key]);
-    if (value === undefined) continue;
-    const { label, max } = DETAIL_TEXT_LIMITS[key];
-    if (value.length > max) {
-      throw new ConvexError(`${label} is too long`);
-    }
-    details[key] = value;
+    if (value !== undefined) details[key] = value;
   }
-  if (input.fitScore !== undefined) {
-    if (!Number.isFinite(input.fitScore)) {
-      throw new ConvexError("Fit score must be a number");
-    }
-    details.fitScore = input.fitScore;
-  }
+  if (input.fitScore !== undefined) details.fitScore = input.fitScore;
   if (input.foundOn !== undefined) details.foundOn = input.foundOn;
   return details;
 }
