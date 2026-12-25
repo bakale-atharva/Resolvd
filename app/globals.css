@@ -91,7 +91,8 @@
 }
 
 /* Light: the exact inversion of dark. */
-:root {
+:root,
+.light {
   --radius: 2px;
   --background: #ffffff;
   --foreground: #000000;
@@ -214,6 +215,7 @@
     scrollbar-width: thin;
   }
   html.dark { color-scheme: dark; }
+  .light { color-scheme: light; }
   body {
     @apply bg-background text-foreground;
     font-feature-settings: "tnum" 1, "ss01" 1;
