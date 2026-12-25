@@ -1,13 +1,8 @@
 "use client";
 
-import {
-  ArrowRight,
-  BookOpen,
-  ChevronDown,
-  MessageSquare,
-  Sparkles,
-} from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import type { Id } from "@/convex/_generated/dataModel";
 
 export interface PublicWidgetConfig {
@@ -73,134 +68,94 @@ export function WidgetHomeView({
       : (articles ?? []).slice(0, 3);
 
   return (
-    <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
-      {/* Start Conversation Card */}
-      <div className="rounded-xl border border-black/10 bg-white p-4 shadow-xs">
-        <div className="flex items-start gap-3">
-          <div
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white"
-            style={{ backgroundColor: config.primaryColor }}
-          >
-            <Sparkles className="h-4 w-4" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-semibold text-neutral-900">
-              Need help right now?
-            </h2>
-            <p className="mt-0.5 text-xs leading-relaxed text-neutral-600">
-              {config.proactiveMessage ||
-                "Ask our AI assistant for instant answers or reach our support team."}
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => onStartChat()}
-          className="mt-3.5 flex w-full items-center justify-between rounded-lg px-3.5 py-2.5 text-xs font-medium text-white transition-opacity hover:opacity-95"
-          style={{ backgroundColor: config.primaryColor }}
-        >
-          <span className="flex items-center gap-2">
-            <MessageSquare className="h-3.5 w-3.5" />
-            Start a conversation
-          </span>
-          <ArrowRight className="h-3.5 w-3.5" />
-        </button>
-      </div>
+    <div className="flex-1 overflow-y-auto">
+      <section className="border-b border-rule px-4 py-6">
+        <h2 className="text-[28px] leading-[1.05] font-semibold tracking-[-0.035em]">
+          How can we help?
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">
+          {config.proactiveMessage ||
+            "Ask the AI assistant, or reach our support team."}
+        </p>
+        <Button onClick={() => onStartChat()} className="mt-5 w-full">
+          Start a conversation
+        </Button>
+      </section>
 
-      {/* Quick FAQs */}
       {config.faqs.length > 0 && (
-        <div className="rounded-xl border border-black/10 bg-white p-3.5 shadow-xs">
-          <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-            Quick questions
-          </p>
-          <div className="space-y-1.5">
-            {config.faqs.map((faq, index) => {
-              const isOpen = expandedFaq === index;
-              return (
-                <div
-                  key={`${faq.question}-${index}`}
-                  className="rounded-lg border border-black/8 bg-neutral-50/70"
+        <section>
+          <h3 className="signal-label border-b border-border px-4 pt-5 pb-3">
+            Common questions
+          </h3>
+          {config.faqs.map((faq, index) => {
+            const isOpen = expandedFaq === index;
+            const Icon = isOpen ? Minus : Plus;
+            return (
+              <div
+                key={`${faq.question}-${index}`}
+                className="border-b border-border"
+              >
+                <button
+                  type="button"
+                  aria-expanded={faq.answer ? isOpen : undefined}
+                  onClick={() => {
+                    if (!faq.answer) {
+                      onStartChat(faq.question);
+                      return;
+                    }
+                    setExpandedFaq(isOpen ? null : index);
+                  }}
+                  className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-sm hover:bg-tile focus-visible:-outline-offset-2"
                 >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!faq.answer) {
-                        onStartChat(faq.question);
-                        return;
-                      }
-                      setExpandedFaq(isOpen ? null : index);
-                    }}
-                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium text-neutral-800 hover:bg-neutral-100/70"
-                  >
-                    <span>{faq.question}</span>
-                    {faq.answer ? (
-                      <ChevronDown
-                        className={`h-3.5 w-3.5 shrink-0 text-neutral-400 transition-transform ${
-                          isOpen ? "rotate-180" : ""
-                        }`}
-                      />
-                    ) : (
-                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-neutral-400" />
-                    )}
-                  </button>
-                  {isOpen && faq.answer && (
-                    <div className="border-t border-black/6 px-3 py-2 text-xs leading-relaxed text-neutral-600">
-                      <p>{faq.answer}</p>
-                      <button
-                        type="button"
-                        onClick={() => onStartChat(faq.question)}
-                        className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium hover:underline"
-                        style={{ color: config.primaryColor }}
-                      >
-                        Ask follow-up in chat
-                        <ArrowRight className="h-3 w-3" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+                  {faq.question}
+                  {faq.answer && <Icon className="size-3.5 shrink-0" aria-hidden />}
+                </button>
+                {isOpen && faq.answer && (
+                  <div className="px-4 pb-4 text-sm leading-6">
+                    <p className="whitespace-pre-wrap text-muted-foreground">
+                      {faq.answer}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onStartChat(faq.question)}
+                      className="mt-2 underline underline-offset-4"
+                    >
+                      Ask about this in chat
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </section>
       )}
 
-      {/* Featured Help Articles */}
       {featuredArticles.length > 0 && (
-        <div className="rounded-xl border border-black/10 bg-white p-3.5 shadow-xs">
-          <div className="mb-2.5 flex items-center justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-              Help articles
-            </p>
+        <section>
+          <div className="flex items-end justify-between border-b border-border px-4 pt-5 pb-3">
+            <h3 className="signal-label">Help articles</h3>
             <button
               type="button"
               onClick={onOpenHelp}
-              className="text-[11px] font-medium hover:underline"
-              style={{ color: config.primaryColor }}
+              className="text-[13px] leading-none underline underline-offset-4"
             >
-              Browse all
+              See all
             </button>
           </div>
-          <div className="space-y-1.5">
-            {featuredArticles.map((article) => (
-              <button
-                key={article._id}
-                type="button"
-                onClick={() => onOpenArticle(article.slug)}
-                className="flex w-full items-center justify-between gap-2 rounded-lg border border-black/6 px-3 py-2 text-left transition-colors hover:bg-neutral-50"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-medium text-neutral-800">
-                    {article.title}
-                  </p>
-                  <p className="truncate text-[11px] text-neutral-500">
-                    {article.category}
-                  </p>
-                </div>
-                <BookOpen className="h-3.5 w-3.5 shrink-0 text-neutral-400" />
-              </button>
-            ))}
-          </div>
-        </div>
+          {featuredArticles.map((article) => (
+            <button
+              key={article._id}
+              type="button"
+              onClick={() => onOpenArticle(article.slug)}
+              className="flex min-h-11 w-full items-center justify-between gap-4 border-b border-border px-4 py-2.5 text-left hover:bg-tile focus-visible:-outline-offset-2"
+            >
+              <span className="truncate text-sm">{article.title}</span>
+              <span className="data max-w-28 shrink-0 truncate text-[11px] text-muted-foreground">
+                {article.category}
+              </span>
+            </button>
+          ))}
+        </section>
       )}
     </div>
   );

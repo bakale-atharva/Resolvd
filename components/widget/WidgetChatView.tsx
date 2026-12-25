@@ -3,19 +3,14 @@
 import { useSmoothText, useUIMessages, type UIMessage } from "@convex-dev/agent/react";
 import usePresence from "@convex-dev/presence/react";
 import { useMutation, useQuery } from "convex/react";
-import {
-  BookOpen,
-  ExternalLink,
-  FileText,
-  Loader2,
-  Send,
-  Sparkles,
-  UserCheck,
-} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PendingBars } from "@/components/datamatics/Skeleton";
+import { ERROR_TEXT, INPUT, TEXTAREA } from "@/components/datamatics/styles";
 import { MarkdownPreview } from "@/components/knowledge-base/MarkdownPreview";
 import { api } from "@/convex/_generated/api";
+import { Button } from "@/components/ui/button";
 import type { Id } from "@/convex/_generated/dataModel";
+import { cn } from "@/lib/utils";
 import type { PublicWidgetConfig } from "./WidgetHomeView";
 
 interface Citation {
@@ -94,12 +89,10 @@ function getMessageText(message: UIMessage): string {
 function AssistantMessageBubble({
   message,
   citations,
-  primaryColor,
   onOpenArticle,
 }: {
   message: UIMessage;
   citations: Citation[];
-  primaryColor: string;
   onOpenArticle: (slug: string) => void;
 }) {
   const rawText = getMessageText(message);
@@ -112,77 +105,52 @@ function AssistantMessageBubble({
     message.status === "streaming" ? visibleText || rawText : rawText;
 
   return (
-    <div className="flex flex-col items-start gap-1.5">
-      <div className="max-w-[88%] rounded-2xl rounded-tl-sm border border-black/8 bg-white px-3.5 py-2.5 text-xs leading-relaxed text-neutral-800 shadow-xs">
+    <div className="space-y-2">
+      <div className="border-l border-rule pl-3.5">
         {displayText ? (
           <MarkdownPreview content={displayText} />
         ) : message.status === "failed" ? (
-          <span className="text-neutral-500">
-            Sorry, I couldn&apos;t reply just now. A teammate will follow up
-            shortly.
-          </span>
+          <p className="text-sm leading-6">
+            The reply didn&apos;t come through. A teammate will follow up.
+          </p>
         ) : (
-          <span className="inline-flex items-center gap-1.5 text-neutral-400">
-            <Loader2 className="h-3 w-3 animate-spin" />
-            Thinking...
+          <span
+            role="status"
+            className="signal-label inline-flex items-center gap-2"
+          >
+            <PendingBars />
+            Thinking
           </span>
         )}
       </div>
 
       {citations.length > 0 && (
-        <div className="flex max-w-[90%] flex-wrap gap-1.5 pl-0.5">
-          {citations.map((citation, idx) => {
-            if (citation.sourceType === "article" && citation.slug) {
-              return (
+        <ul className="space-y-1 pl-3.5 text-[13px] leading-5">
+          {citations.map((citation, idx) => (
+            <li key={`${citation.sourceId}-${idx}`} className="truncate">
+              {citation.sourceType === "article" && citation.slug ? (
                 <button
-                  key={`${citation.sourceId}-${idx}`}
                   type="button"
                   onClick={() => onOpenArticle(citation.slug!)}
-                  className="inline-flex items-center gap-1 rounded-full border border-black/10 bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-700 transition-colors hover:bg-neutral-50"
-                  style={{ borderColor: `${primaryColor}33` }}
+                  className="max-w-full truncate underline underline-offset-4"
                 >
-                  <BookOpen
-                    className="h-3 w-3 shrink-0"
-                    style={{ color: primaryColor }}
-                  />
-                  <span className="max-w-[170px] truncate">
-                    {citation.title}
-                  </span>
+                  {citation.title}
                 </button>
-              );
-            }
-
-            if (citation.url) {
-              return (
+              ) : citation.url ? (
                 <a
-                  key={`${citation.sourceId}-${idx}`}
                   href={citation.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-full border border-black/10 bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-700 transition-colors hover:bg-neutral-50"
+                  className="underline"
                 >
-                  <ExternalLink
-                    className="h-3 w-3 shrink-0"
-                    style={{ color: primaryColor }}
-                  />
-                  <span className="max-w-[170px] truncate">
-                    {citation.title}
-                  </span>
+                  {citation.title}
                 </a>
-              );
-            }
-
-            return (
-              <span
-                key={`${citation.sourceId}-${idx}`}
-                className="inline-flex items-center gap-1 rounded-full border border-black/10 bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-600"
-              >
-                <FileText className="h-3 w-3 shrink-0 text-neutral-400" />
-                <span className="max-w-[170px] truncate">{citation.title}</span>
-              </span>
-            );
-          })}
-        </div>
+              ) : (
+                <span className="text-muted-foreground">{citation.title}</span>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -426,81 +394,69 @@ export function WidgetChatView({
 
   if (showLeadGate) {
     return (
-      <div className="flex flex-1 flex-col justify-center p-5">
-        <div className="rounded-xl border border-black/10 bg-white p-4 shadow-xs">
-          <h3 className="text-sm font-semibold text-neutral-900">
-            Introduce yourself
-          </h3>
-          <p className="mt-1 text-xs text-neutral-500">
-            Share your details so our team can follow up if needed.
-          </p>
-
-          <form onSubmit={handleLeadSubmit} className="mt-4 space-y-3">
-            {config.leadGateFields.name && (
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-neutral-700">
-                  Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={leadName}
-                  onChange={(e) => setLeadName(e.target.value)}
-                  placeholder="Alex Rivera"
-                  className="w-full rounded-lg border border-black/12 bg-neutral-50 px-3 py-2 text-xs text-neutral-900 focus:border-neutral-400 focus:bg-white focus:outline-none"
-                />
-              </div>
-            )}
-
-            {config.leadGateFields.email && (
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-neutral-700">
-                  Email
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={leadEmail}
-                  onChange={(e) => setLeadEmail(e.target.value)}
-                  placeholder="alex@company.com"
-                  className="w-full rounded-lg border border-black/12 bg-neutral-50 px-3 py-2 text-xs text-neutral-900 focus:border-neutral-400 focus:bg-white focus:outline-none"
-                />
-              </div>
-            )}
-
-            {config.leadGateFields.phone && (
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-neutral-700">
-                  Phone
-                </label>
-                <input
-                  type="tel"
-                  required
-                  value={leadPhone}
-                  onChange={(e) => setLeadPhone(e.target.value)}
-                  placeholder="+1 (555) 234-5678"
-                  className="w-full rounded-lg border border-black/12 bg-neutral-50 px-3 py-2 text-xs text-neutral-900 focus:border-neutral-400 focus:bg-white focus:outline-none"
-                />
-              </div>
-            )}
-
-            {leadError && (
-              <p className="text-[11px] text-red-600">{leadError}</p>
-            )}
-
-            <button
-              type="submit"
-              disabled={leadSubmitting || !conversationId}
-              className="flex w-full items-center justify-center gap-2 rounded-lg px-3.5 py-2.5 text-xs font-medium text-white transition-opacity hover:opacity-95 disabled:opacity-60"
-              style={{ backgroundColor: config.primaryColor }}
-            >
-              {leadSubmitting && (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              )}
-              Continue to chat
-            </button>
-          </form>
-        </div>
+      <div className="flex-1 overflow-y-auto p-5">
+        <h2 className="text-[20px] leading-7 font-semibold tracking-[-0.02em]">
+          Before you start
+        </h2>
+        <p className="mt-1 text-sm leading-6 text-muted-foreground">
+          Leave your details so a person can follow up if needed.
+        </p>
+        <form onSubmit={handleLeadSubmit} className="mt-6 space-y-5">
+          {config.leadGateFields.name && (
+            <label className="block space-y-2">
+              <span className="signal-label block">Name</span>
+              <input
+                type="text"
+                required
+                autoComplete="name"
+                value={leadName}
+                onChange={(e) => setLeadName(e.target.value)}
+                placeholder="Alex Rivera"
+                className={INPUT}
+              />
+            </label>
+          )}
+          {config.leadGateFields.email && (
+            <label className="block space-y-2">
+              <span className="signal-label block">Email</span>
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                value={leadEmail}
+                onChange={(e) => setLeadEmail(e.target.value)}
+                placeholder="alex@example.com"
+                className={INPUT}
+              />
+            </label>
+          )}
+          {config.leadGateFields.phone && (
+            <label className="block space-y-2">
+              <span className="signal-label block">Phone</span>
+              <input
+                type="tel"
+                required
+                autoComplete="tel"
+                value={leadPhone}
+                onChange={(e) => setLeadPhone(e.target.value)}
+                placeholder="+1 555 234 5678"
+                className={INPUT}
+              />
+            </label>
+          )}
+          {leadError && (
+            <p role="alert" className={ERROR_TEXT}>
+              {leadError}
+            </p>
+          )}
+          <Button
+            type="submit"
+            disabled={leadSubmitting || !conversationId}
+            className="w-full"
+          >
+            {leadSubmitting ? "Saving" : "Continue to chat"}
+          </Button>
+        </form>
       </div>
     );
   }
@@ -515,45 +471,24 @@ export function WidgetChatView({
         />
       )}
 
-      {/* Mode indicator banner */}
-      <div className="flex items-center justify-between border-b border-black/6 bg-white/80 px-4 py-2 text-[11px] text-neutral-600">
-        {mode === "human" ? (
-          <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
-            <UserCheck className="h-3.5 w-3.5" />
-            {assignedAgentName
-              ? `Connected with ${assignedAgentName}`
-              : "Connected with a support teammate"}
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1.5 font-medium text-neutral-700">
-            <Sparkles
-              className="h-3.5 w-3.5"
-              style={{ color: config.primaryColor }}
-            />
-            AI Assistant · Instant answers
-          </span>
-        )}
+      <div className="flex h-9 shrink-0 items-center border-b border-border px-4 text-[13px] text-muted-foreground">
+        {mode === "human"
+          ? `Talking to ${assignedAgentName ?? "a person on the team"}`
+          : "Talking to the AI assistant"}
       </div>
 
-      {/* Messages */}
-      <div className="flex-1 space-y-3 overflow-y-auto p-4">
+      <div aria-live="polite" className="flex-1 space-y-5 overflow-y-auto p-4">
         {messages.length === 0 ? (
-          <div className="rounded-xl border border-black/8 bg-white p-4 text-xs leading-relaxed text-neutral-600 shadow-xs">
-            Hi there! Ask me anything about{" "}
-            <span className="font-medium text-neutral-900">
-              {config.workspaceName}
-            </span>
-            . I&apos;ll search our help center and docs to get you an answer.
-          </div>
+          <p className="border-l border-rule pl-3.5 text-sm leading-6">
+            Ask anything about {config.workspaceName}. Answers come from the help
+            center.
+          </p>
         ) : (
           messages.map((message) => {
             if (message.role === "user") {
               return (
                 <div key={message.id} className="flex justify-end">
-                  <div
-                    className="max-w-[85%] rounded-2xl rounded-tr-sm px-3.5 py-2 text-xs leading-relaxed text-white shadow-xs"
-                    style={{ backgroundColor: config.primaryColor }}
-                  >
+                  <div className="max-w-[85%] bg-primary px-3.5 py-2 text-sm leading-6 break-words whitespace-pre-wrap text-primary-foreground">
                     {getMessageText(message)}
                   </div>
                 </div>
@@ -566,7 +501,6 @@ export function WidgetChatView({
                   key={message.id}
                   message={message}
                   citations={citationsByMessageId.get(message.id) ?? []}
-                  primaryColor={config.primaryColor}
                   onOpenArticle={onOpenArticle}
                 />
               );
@@ -577,29 +511,26 @@ export function WidgetChatView({
         )}
 
         {typingAgentName && (
-          <div className="flex items-center gap-2 pl-1 text-[11px] text-neutral-500">
-            <span className="inline-flex items-center gap-1 rounded-full border border-black/8 bg-white px-2.5 py-1 shadow-xs">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-              {typingAgentName === "Agent"
-                ? "Agent is typing…"
-                : `${typingAgentName} is typing…`}
-            </span>
+          <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+            <PendingBars />
+            {typingAgentName === "Agent"
+              ? "Someone is typing"
+              : `${typingAgentName} is typing`}
           </div>
         )}
         <div ref={scrollEndRef} />
       </div>
 
-      {/* Composer */}
-      <form
-        onSubmit={handleSend}
-        className="border-t border-black/8 bg-white p-3"
-      >
+      <form onSubmit={handleSend} className="border-t border-rule p-3">
         {sendError && (
-          <p className="mb-1.5 text-[11px] text-red-600">{sendError}</p>
+          <p role="alert" className={cn(ERROR_TEXT, "mb-2")}>
+            {sendError}
+          </p>
         )}
         <div className="flex items-end gap-2">
           <textarea
             rows={1}
+            aria-label="Message"
             value={input}
             onChange={(e) => {
               const val = e.target.value;
@@ -617,22 +548,15 @@ export function WidgetChatView({
                 void handleSend();
               }
             }}
-            placeholder="Write a message..."
-            className="max-h-24 min-h-[38px] flex-1 resize-none rounded-lg border border-black/12 bg-neutral-50 px-3 py-2 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-400 focus:bg-white focus:outline-none"
+            placeholder="Write a message"
+            className={cn(TEXTAREA, "max-h-28 min-h-9 flex-1 resize-none py-1.5")}
           />
-          <button
+          <Button
             type="submit"
             disabled={!input.trim() || !conversationId || isSending}
-            aria-label="Send message"
-            className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-lg text-white transition-opacity hover:opacity-95 disabled:opacity-45"
-            style={{ backgroundColor: config.primaryColor }}
           >
-            {isSending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Send className="h-4 w-4" />
-            )}
-          </button>
+            {isSending ? "Sending" : "Send"}
+          </Button>
         </div>
       </form>
     </div>

@@ -41,7 +41,9 @@ describe("Public Widget & Help Center", () => {
     });
     expect(config).not.toBeNull();
     expect(config?.workspaceName).toBe("Acme Support");
-    expect(config?.primaryColor).toBe("#14532d");
+    expect(config?.primaryColor).toBe("#000000");
+    expect(config?.textColor).toBe("#000000");
+    expect(config?.borderRadius).toBe(0);
 
     // Create 1 published and 1 draft article
     await admin.mutation(api.articles.createArticle, {

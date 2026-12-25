@@ -19,9 +19,11 @@ export default function EmbedWidgetPage({
   return (
     <Suspense
       fallback={
-        <div className="flex h-dvh w-full items-center justify-center bg-neutral-50 text-xs text-neutral-500">
-          Loading support widget...
-        </div>
+        <div
+          role="status"
+          aria-label="Loading chat"
+          className="h-dvh w-full bg-background"
+        />
       }
     >
       <EmbedWidgetLoader params={params} />

@@ -25,11 +25,11 @@
     proactiveDismissed: false,
     proactiveTimer: null,
     config: {
-      primaryColor: "#14532d",
+      primaryColor: "#000000",
       position: "bottom-right",
       marginBottom: 20,
       marginSide: 20,
-      borderRadius: 16,
+      borderRadius: 0,
       soundEnabled: true,
       proactiveEnabled: false,
       proactiveDelaySeconds: 8,
@@ -51,13 +51,12 @@
   iframeWrap.style.maxWidth = "calc(100vw - 24px)";
   iframeWrap.style.height = "600px";
   iframeWrap.style.maxHeight = "calc(100dvh - 104px)";
-  iframeWrap.style.boxShadow = "0 18px 48px rgba(0, 0, 0, 0.16)";
-  iframeWrap.style.border = "1px solid rgba(0, 0, 0, 0.08)";
+  iframeWrap.style.border = "1px solid #8c8c8c";
   iframeWrap.style.overflow = "hidden";
   iframeWrap.style.background = "#ffffff";
   iframeWrap.style.opacity = "0";
   iframeWrap.style.pointerEvents = "none";
-  iframeWrap.style.transform = "translateY(12px) scale(0.98)";
+  iframeWrap.style.transform = "translateY(8px)";
   iframeWrap.style.transition =
     "opacity 180ms ease, transform 180ms ease";
 
@@ -80,11 +79,9 @@
   proactiveBubble.style.position = "fixed";
   proactiveBubble.style.maxWidth = "270px";
   proactiveBubble.style.background = "#ffffff";
-  proactiveBubble.style.color = "#111827";
-  proactiveBubble.style.border = "1px solid rgba(0, 0, 0, 0.1)";
-  proactiveBubble.style.borderRadius = "12px";
+  proactiveBubble.style.color = "#000000";
+  proactiveBubble.style.border = "1px solid #8c8c8c";
   proactiveBubble.style.padding = "10px 32px 10px 12px";
-  proactiveBubble.style.boxShadow = "0 10px 28px rgba(0, 0, 0, 0.12)";
   proactiveBubble.style.fontSize = "13px";
   proactiveBubble.style.lineHeight = "1.4";
   proactiveBubble.style.cursor = "pointer";
@@ -102,7 +99,7 @@
   proactiveClose.style.right = "8px";
   proactiveClose.style.border = "0";
   proactiveClose.style.background = "transparent";
-  proactiveClose.style.color = "#6b7280";
+  proactiveClose.style.color = "#5c5c5c";
   proactiveClose.style.fontSize = "16px";
   proactiveClose.style.lineHeight = "1";
   proactiveClose.style.cursor = "pointer";
@@ -114,20 +111,18 @@
   launcher.style.position = "fixed";
   launcher.style.width = "54px";
   launcher.style.height = "54px";
-  launcher.style.borderRadius = "9999px";
-  launcher.style.border = "0";
+  launcher.style.borderRadius = "0";
+  launcher.style.border = "1px solid #8c8c8c";
   launcher.style.color = "#ffffff";
   launcher.style.cursor = "pointer";
   launcher.style.display = "flex";
   launcher.style.alignItems = "center";
   launcher.style.justifyContent = "center";
-  launcher.style.boxShadow = "0 8px 24px rgba(0, 0, 0, 0.18)";
-  launcher.style.transition = "transform 160ms ease, opacity 160ms ease";
 
   var chatIconSvg =
-    '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+    '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"><path d="M3 4h18v13H8l-5 4z"/></svg>';
   var closeIconSvg =
-    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
 
   launcher.innerHTML = chatIconSvg;
 
@@ -158,9 +153,10 @@
     var isLeft = c.position === "bottom-left";
     var side = Math.max(8, Number(c.marginSide) || 20);
     var bottom = Math.max(8, Number(c.marginBottom) || 20);
-    var radius = Math.max(4, Number(c.borderRadius) || 16);
+    // Zero is a real choice: square corners.
+    var radius = Math.max(0, Number(c.borderRadius) || 0);
 
-    launcher.style.backgroundColor = c.primaryColor || "#14532d";
+    launcher.style.backgroundColor = c.primaryColor || "#000000";
     launcher.style.bottom = bottom + "px";
     launcher.style.left = isLeft ? side + "px" : "auto";
     launcher.style.right = isLeft ? "auto" : side + "px";
@@ -183,13 +179,13 @@
       proactiveBubble.style.display = "none";
       iframeWrap.style.opacity = "1";
       iframeWrap.style.pointerEvents = "auto";
-      iframeWrap.style.transform = "translateY(0) scale(1)";
+      iframeWrap.style.transform = "translateY(0)";
       launcher.innerHTML = closeIconSvg;
       launcher.setAttribute("aria-label", "Close support chat");
     } else {
       iframeWrap.style.opacity = "0";
       iframeWrap.style.pointerEvents = "none";
-      iframeWrap.style.transform = "translateY(12px) scale(0.98)";
+      iframeWrap.style.transform = "translateY(8px)";
       launcher.innerHTML = chatIconSvg;
       launcher.setAttribute("aria-label", "Open support chat");
     }
