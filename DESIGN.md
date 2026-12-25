@@ -1,28 +1,33 @@
-# Design System — Resolvd
+# Design system: Resolvd
 
-## Visual World
+Resolvd follows **Datamatics**: pure black and white at data density. The full direction, with recipes for every component, is in `.claude/plans/DesignDirection.md`. This file holds the rules that decide most questions and says how they map to this app.
 
-Resolvd uses a **crisp editorial B2B** visual world: warm alabaster surfaces, hairline borders, deep forest-emerald accents for primary actions and active states, and restrained typography. Elevation is declared once via `1px` borders rather than heavy drop shadows.
+## Rules
 
-## Color Tokens
+- **No accent hue.** Emphasis comes from inversion, weight and size. No gradients, shadows or blur.
+- **Hairlines separate everything.** `border` between rows, `rule` around sections and frames.
+- **Square corners.** 2px at most. Only people's avatars are round, and their photos are grayscale.
+- **Inversion means the active path:** the current page, the focused row, the chosen segment, primary buttons, tooltips, your own chat messages. Nothing else.
+- **Two voices.** Geist for words, Geist Mono (`data`) for ids, numbers, dates and keys. Labels use `signal-label`.
+- **Status tints are 7 to 9px marks**, never fills, and always sit beside a text label.
+- **Lists are full-width rows**, not cards. No pills or badges.
+- **Loading shows a skeleton** with the real layout, never a centred spinner.
+- **Respond to the work field, not the window:** `@md/main:`, `@3xl/main:`. Only the sidebar and overlays use viewport breakpoints.
+- **WCAG AA in both themes.** Focus is always visible.
+- **Copy** is plain, in sentence case, with verbs on buttons and no exclamation marks.
 
-- **Ground (`--background`):** `#fafaf9` (light) / `#0c0f0d` (dark)
-- **Surface (`--card`):** `#ffffff` (light) / `#141916` (dark)
-- **Sidebar (`--sidebar`):** `#f5f5f4` (light) / `#111512` (dark)
-- **Primary Accent (`--primary`):** Forest Emerald `#14532d` (`oklch(0.36 0.08 152)`) with `#ffffff` foreground
-- **Muted / Secondary:** Warm Stone `#f4f4f2` surface, `#57534e` secondary text
-- **Borders (`--border`):** `#e7e5e4` (light) / `oklch(1 0 0 / 10%)` (dark)
-- **Destructive:** `#dc2626`
+## In this app
 
-## Typography
+| Idea | Here |
+|---|---|
+| Theme | Dark by default, light as the exact inversion, stored per browser. `/embed` is always light because it sits on customers' sites. |
+| Signal band | Last 7 days: conversations started (three quarters height, 55%) and leads captured (full height). CSV imports are left out. |
+| Status | New is ready (`unstarted`), contacted is in progress (`started`), closed is done (`completed`). |
+| Mark | An R in barcode bars: `components/brand/ResolvdLogo.tsx`, `app/icon.svg`, `public/logo.svg`. |
+| Shared pieces | `components/datamatics/`. Class recipes are in `styles.ts`. |
+| Tokens | `app/globals.css` |
+| Keyboard | `Ctrl+K` opens the page menu. `J`, `K` and `Enter` work in the leads and inbox lists. |
 
-- **Sans (`--font-sans`):** `Geist` — clean, legible UI and editorial copy; `tabular-nums` for metrics, counts, and timestamps.
-- **Mono (`--font-mono`):** `Geist Mono` — reserved strictly for workspace slugs, IDs, API keys, and code snippets.
-- **Scale & Rhythm:** Headings use tight tracking (`-0.02em`), clear weight contrast (`600`), and more vertical space above than below.
+## The chat widget
 
-## Surface Rules (`Operate` Mode)
-
-- Persistent `240px` left sidebar on desktop (`lg+`) with mobile drawer/sheet toggle on smaller viewports.
-- `56px` top bar with Clerk `<OrganizationSwitcher />`, active role badge (`Admin` / `Member`), and `<UserButton />`.
-- Role-gated navigation: `org:admin` items (`Team`, `Knowledge Base`, `Customizer`, `Billing`) are clearly badged or hidden for `org:member` users, with server-side enforcement always backing the UI.
-- Radii: `8px–12px` for cards and panels, `6px` for inputs and nav items, full pill (`9999px`) only for compact status badges.
+The widget uses the same square, thin-lined layout and type, but its colours belong to each workspace. Black and white are only the defaults for new workspaces (`convex/lib/widgetDefaults.ts`).

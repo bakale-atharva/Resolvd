@@ -4,215 +4,202 @@ import {
   OrganizationSwitcher,
   UserButton,
   useAuth,
+  useUser,
 } from "@clerk/nextjs";
 import { useQuery } from "convex/react";
-import {
-  BookOpen,
-  Code2,
-  CreditCard,
-  Inbox,
-  LayoutDashboard,
-  Menu,
-  Paintbrush,
-  ShieldCheck,
-  Users,
-  X,
-} from "lucide-react";
+import { Menu, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ResolvdLogo } from "@/components/brand/ResolvdLogo";
+import { Overlay } from "@/components/datamatics/Overlay";
+import { ThemeToggle } from "@/components/datamatics/ThemeToggle";
 import { api } from "@/convex/_generated/api";
 import { cn } from "@/lib/utils";
+import { CommandMenu } from "./CommandMenu";
+import { ADMIN_NAV, WORKSPACE_NAV, type NavItem } from "./nav";
 
-interface NavItem {
-  label: string;
-  href: string;
-  icon: typeof LayoutDashboard;
-  adminOnly?: boolean;
-}
-
-const WORKSPACE_NAV: NavItem[] = [
-  { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Inbox", href: "/dashboard/inbox", icon: Inbox },
-  { label: "Leads", href: "/dashboard/leads", icon: Users },
-];
-
-const ADMIN_NAV: NavItem[] = [
-  {
-    label: "Knowledge Base",
-    href: "/dashboard/knowledge-base",
-    icon: BookOpen,
-    adminOnly: true,
-  },
-  {
-    label: "Customizer",
-    href: "/dashboard/customizer",
-    icon: Paintbrush,
-    adminOnly: true,
-  },
-  { label: "Team", href: "/dashboard/team", icon: ShieldCheck, adminOnly: true },
-  {
-    label: "Billing",
-    href: "/dashboard/billing",
-    icon: CreditCard,
-    adminOnly: true,
-  },
-  { label: "Install", href: "/dashboard/install", icon: Code2, adminOnly: true },
-];
+const KBD = "data text-[11px] opacity-60 pointer-coarse:hidden";
 
 export function DashboardShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { orgRole, isLoaded } = useAuth();
+  const [commandOpen, setCommandOpen] = useState(false);
+  const { orgRole } = useAuth();
+  const { user } = useUser();
   const currentWorkspace = useQuery(api.workspaces.getCurrentWorkspace);
 
   const effectiveRole =
     currentWorkspace?.role ??
     (orgRole === "org:admin" ? "org:admin" : orgRole ? "org:member" : null);
   const isAdmin = effectiveRole === "org:admin";
+  const groups = [
+    { heading: "Workspace", items: WORKSPACE_NAV },
+    ...(isAdmin ? [{ heading: "Administration", items: ADMIN_NAV }] : []),
+  ];
 
-  const renderNavLink = (item: NavItem) => {
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key.toLowerCase() !== "k" || event.altKey || event.shiftKey)
+        return;
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      setMobileOpen(false);
+      setCommandOpen((open) => !open);
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  function openCommands() {
+    setMobileOpen(false);
+    setCommandOpen(true);
+  }
+
+  function renderNavLink(item: NavItem) {
     const isActive =
       item.href === "/dashboard"
         ? pathname === "/dashboard"
         : pathname.startsWith(item.href);
-    const Icon = item.icon;
-
     return (
       <Link
         key={item.href}
         href={item.href}
+        aria-current={isActive ? "page" : undefined}
         onClick={() => setMobileOpen(false)}
         className={cn(
-          "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+          "flex h-9 items-center gap-2.5 px-2.5 text-[13.5px] md:h-8",
           isActive
-            ? "bg-sidebar-accent text-sidebar-accent-foreground"
-            : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground",
+            ? "bg-sidebar-primary font-medium text-sidebar-primary-foreground"
+            : "hover:bg-sidebar-accent",
         )}
       >
-        <Icon className="h-4 w-4 shrink-0" />
-        <span>{item.label}</span>
+        <item.icon
+          aria-hidden
+          className={cn("size-4 shrink-0", !isActive && "text-muted-foreground")}
+        />
+        {item.label}
       </Link>
     );
-  };
+  }
 
-  const sidebarContent = (
-    <div className="flex h-full flex-col bg-sidebar border-r border-sidebar-border">
-      <div className="flex h-14 items-center justify-between px-4 border-b border-sidebar-border">
-        <Link href="/dashboard">
+  const sidebar = (
+    <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
+      <div className="space-y-4 px-3 pt-4 pb-3">
+        <Link href="/dashboard" className="flex w-fit px-1">
           <ResolvdLogo />
         </Link>
         <button
           type="button"
-          onClick={() => setMobileOpen(false)}
-          className="rounded-md p-1 text-muted-foreground hover:bg-sidebar-accent lg:hidden"
-          aria-label="Close navigation"
+          onClick={openCommands}
+          className="flex h-8 w-full items-center gap-2 border border-sidebar-border px-2.5 text-[13px] text-muted-foreground transition-colors hover:border-input"
         >
-          <X className="h-4 w-4" />
+          <Search className="size-3.5" aria-hidden />
+          Go to
+          <kbd className={cn(KBD, "ml-auto")}>Ctrl K</kbd>
         </button>
       </div>
 
-      <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
-        <div className="space-y-1">
-          <div className="px-3 pb-1 text-xs font-medium text-muted-foreground">
-            Workspace
+      <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 pb-4">
+        {groups.map((group) => (
+          <div key={group.heading} className="space-y-px pt-4">
+            <div className="signal-label px-2.5 pb-2.5">{group.heading}</div>
+            {group.items.map(renderNavLink)}
           </div>
-          {WORKSPACE_NAV.map(renderNavLink)}
-        </div>
-
-        {isAdmin && (
-          <div className="space-y-1">
-            <div className="px-3 pb-1 text-xs font-medium text-muted-foreground">
-              Administration
-            </div>
-            {ADMIN_NAV.map(renderNavLink)}
-          </div>
-        )}
+        ))}
       </nav>
 
-      {currentWorkspace?.workspace && (
-        <div className="border-t border-sidebar-border p-3">
-          <div className="rounded-md border border-border bg-card px-3 py-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="truncate text-xs font-medium text-foreground">
-                {currentWorkspace.workspace.name}
-              </span>
-              <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium capitalize text-accent-foreground">
-                {currentWorkspace.workspace.planTier}
-              </span>
+      <div className="flex min-h-14 items-center gap-3 border-t border-sidebar-border px-4 py-3">
+        <UserButton />
+        {user && (
+          <div className="min-w-0">
+            <div className="truncate text-[13px] leading-5 font-medium">
+              {user.fullName ?? user.username ?? "Your account"}
             </div>
-            <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
-              {currentWorkspace.workspace.slug}
-            </p>
+            <div className="data truncate text-[11px] leading-4 text-muted-foreground">
+              {user.primaryEmailAddress?.emailAddress}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 
   return (
-    <div className="flex min-h-screen bg-background text-foreground">
-      {/* Desktop sidebar */}
-      <aside className="hidden w-60 shrink-0 lg:block">{sidebarContent}</aside>
-
-      {/* Mobile sidebar drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div
-            className="fixed inset-0 bg-black/40"
-            onClick={() => setMobileOpen(false)}
-          />
-          <aside className="relative z-10 w-64 max-w-[80vw]">
-            {sidebarContent}
-          </aside>
-        </div>
-      )}
+    <div className="flex h-dvh bg-background text-foreground">
+      <aside className="hidden w-60 shrink-0 border-r border-sidebar-border md:block">
+        {sidebar}
+      </aside>
+      <Overlay
+        open={mobileOpen}
+        onOpenChange={setMobileOpen}
+        title="Navigation"
+        hideHeader
+        frame="left"
+      >
+        {sidebar}
+      </Overlay>
+      <CommandMenu
+        open={commandOpen}
+        onOpenChange={setCommandOpen}
+        groups={groups}
+      />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-4 lg:px-6">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              className="rounded-md p-1.5 text-muted-foreground hover:bg-muted lg:hidden"
-              aria-label="Open navigation"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-            <OrganizationSwitcher
-              hidePersonal
-              afterSelectOrganizationUrl="/dashboard"
-              afterCreateOrganizationUrl="/dashboard"
-              appearance={{
-                elements: {
-                  rootBox: "flex items-center",
-                  organizationSwitcherTrigger:
-                    "rounded-md border border-border bg-background px-2.5 py-1.5 text-sm font-medium hover:bg-muted",
-                },
-              }}
-            />
-          </div>
-
-          <div className="flex items-center gap-3">
-            {isLoaded && effectiveRole && (
-              <span
-                className={cn(
-                  "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
-                  isAdmin
-                    ? "bg-accent text-accent-foreground"
-                    : "bg-secondary text-secondary-foreground",
-                )}
+        <div className="@container/top shrink-0 border-b border-rule">
+          <div className="flex h-12 items-center justify-between gap-3 px-3 @3xl/top:px-6">
+            <div className="flex min-w-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setMobileOpen(true)}
+                className="-ml-1 grid size-9 shrink-0 place-items-center md:hidden"
+                aria-label="Open navigation"
               >
-                {isAdmin ? "Admin" : "Member"}
+                <Menu className="size-4" aria-hidden />
+              </button>
+              <span className="signal-label hidden @xl/top:inline">
+                Workspace
               </span>
-            )}
-            <UserButton />
+              <span
+                aria-hidden
+                className="data hidden text-sm text-faint @xl/top:inline"
+              >
+                /
+              </span>
+              <OrganizationSwitcher
+                hidePersonal
+                afterSelectOrganizationUrl="/dashboard"
+                afterCreateOrganizationUrl="/dashboard"
+                appearance={{
+                  elements: {
+                    rootBox: "flex min-w-0 items-center",
+                    organizationSwitcherTrigger:
+                      "px-2 py-1.5 text-[13.5px] font-medium text-foreground hover:bg-muted",
+                  },
+                }}
+              />
+              {currentWorkspace?.workspace && (
+                <span className="data hidden text-[11px] tracking-[0.14em] text-muted-foreground uppercase @3xl/top:inline">
+                  {currentWorkspace.workspace.planTier} plan
+                  {effectiveRole && (isAdmin ? " · Admin" : " · Member")}
+                </span>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-3">
+              <ThemeToggle />
+              <button
+                type="button"
+                onClick={openCommands}
+                className="hidden h-8 items-center gap-3 border border-rule px-3 text-[13px] transition-colors hover:border-foreground @xl/top:flex"
+              >
+                Commands
+                <kbd className={KBD}>Ctrl K</kbd>
+              </button>
+            </div>
           </div>
-        </header>
-
-        <main className="flex-1 overflow-y-auto p-6 lg:p-8">
-          <div className="mx-auto max-w-6xl">{children}</div>
+        </div>
+        <main className="@container/main min-h-0 flex-1 overflow-y-auto">
+          {children}
         </main>
       </div>
     </div>

@@ -131,6 +131,7 @@ export default defineSchema({
     lastMessageAt: v.number(),
     createdAt: v.number(),
   })
+    .index("by_workspaceId_and_createdAt", ["workspaceId", "createdAt"])
     .index("by_workspaceId_and_lastMessageAt", ["workspaceId", "lastMessageAt"])
     .index("by_workspaceId_and_status_and_lastMessageAt", [
       "workspaceId",
