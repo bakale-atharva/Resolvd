@@ -15,6 +15,7 @@ export const LEAD_SOURCES: { value: LeadSource; label: string }[] = [
   { value: "chat", label: "Chat" },
   { value: "proactive", label: "Proactive" },
   { value: "manual", label: "Manual" },
+  { value: "import", label: "CSV import" },
 ];
 
 export const STATUS_STYLES: Record<LeadStatus, string> = {

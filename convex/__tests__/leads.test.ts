@@ -157,7 +157,7 @@ describe("Lead Management Pipeline (Phase 5A)", () => {
     expect(exported.truncated).toBe(false);
     const lines = exported.csv.split("\r\n");
     expect(lines[0]).toBe(
-      "Name,Email,Phone,Status,Source,Notes,Created At,Updated At,Lead ID,Conversation ID",
+      "Name,Email,Phone,Status,Source,Notes,Created At,Updated At,Lead ID,Conversation ID,Service,Fit Score,Category,Website,Address,Reason,First Line,Contact Route,Found On,Post URL,Author",
     );
     expect(lines[1]).toContain("David Buyer,david@buyer.io");
     // Leading "+" is neutralised against formula injection
@@ -218,6 +218,174 @@ describe("Lead Management Pipeline (Phase 5A)", () => {
     await expect(
       t.query(api.leads.listLeads, { paginationOpts: firstPage }),
     ).rejects.toThrow(/Unauthenticated/);
+  });
+
+  describe("prospecting details", () => {
+    // Made-up lead: this repo is public, so never paste real ones here.
+    const details = {
+      service: "AI agents and chatbots",
+      fitScore: 87,
+      category: "Dental clinic",
+      website: "https://brightsmile.example",
+      address: "12 Harbour Road, Dublin",
+      reason: "No online booking",
+      firstLine: "Saw your clinic only books by phone.",
+      contactRoute: "email",
+      foundOn: "maps" as const,
+      postUrl: "https://maps.example/brightsmile",
+      author: "Pat Example",
+    };
+
+    async function setup() {
+      const t = createTestHarness();
+      const admin = t.withIdentity(asOrgUser("user_admin", "org_details"));
+      const workspaceId = await admin.mutation(
+        api.workspaces.provisionWorkspace,
+        { name: "Details Corp" },
+      );
+      return { t, admin, workspaceId };
+    }
+
+    it("stores every detail field", async () => {
+      const { admin } = await setup();
+      await admin.mutation(api.leads.createOrUpdateLead, {
+        name: "Bright Smile",
+        email: "hello@brightsmile.example",
+        ...details,
+      });
+      const { page } = await admin.query(api.leads.listLeads, {
+        paginationOpts: firstPage,
+      });
+      expect(page).toHaveLength(1);
+      expect(page[0]).toMatchObject(details);
+    });
+
+    it("updates given details and keeps the rest", async () => {
+      const { admin } = await setup();
+      const email = "hello@brightsmile.example";
+      await admin.mutation(api.leads.createOrUpdateLead, { email, ...details });
+      await admin.mutation(api.leads.createOrUpdateLead, {
+        email,
+        fitScore: 0,
+        category: "Orthodontist",
+        address: "  ",
+      });
+      const { page } = await admin.query(api.leads.listLeads, {
+        paginationOpts: firstPage,
+      });
+      expect(page).toHaveLength(1);
+      expect(page[0]).toMatchObject({
+        ...details,
+        fitScore: 0,
+        category: "Orthodontist",
+      });
+    });
+
+    it.each(["chatbots", "dental", "brightsmile", "harbour"])(
+      "finds a lead by service, category, website or address: %s",
+      async (search) => {
+        const { admin } = await setup();
+        const id = await admin.mutation(api.leads.createOrUpdateLead, {
+          name: "Clinic",
+          ...details,
+        });
+        await admin.mutation(api.leads.createOrUpdateLead, { name: "Other" });
+        const { page } = await admin.query(api.leads.listLeads, {
+          search,
+          paginationOpts: firstPage,
+        });
+        expect(page.map((l) => l._id)).toEqual([id]);
+      },
+    );
+
+    it("stays searchable by its details after the visitor uses the widget", async () => {
+      const { t, admin, workspaceId } = await setup();
+      const id = await admin.mutation(api.leads.createOrUpdateLead, {
+        email: "hello@brightsmile.example",
+        ...details,
+      });
+      await t.mutation(api.widget.startOrResumeVisitorSession, {
+        workspaceId,
+        visitorSessionId: "visitor_details",
+        visitorName: "Pat",
+        visitorEmail: "hello@brightsmile.example",
+      });
+      const { page } = await admin.query(api.leads.listLeads, {
+        search: "harbour",
+        paginationOpts: firstPage,
+      });
+      expect(page.map((l) => l._id)).toEqual([id]);
+    });
+
+    it("filters the list, search and export by service", async () => {
+      const { admin } = await setup();
+      const add = (name: string, service?: string) =>
+        admin.mutation(api.leads.createOrUpdateLead, { name, service });
+      const agentA = await add("Clinic A", "AI agents");
+      const agentB = await add("Clinic B", "AI agents");
+      await add("Clinic C", "Flutter apps");
+      await add("Clinic D");
+      await admin.mutation(api.leads.updateLeadStatus, {
+        leadId: agentB,
+        status: "contacted",
+      });
+
+      const ids = async (filters: {
+        search?: string;
+        status?: "new" | "contacted";
+        source?: "manual" | "import";
+      }) =>
+        (
+          await admin.query(api.leads.listLeads, {
+            service: "AI agents",
+            ...filters,
+            paginationOpts: firstPage,
+          })
+        ).page.map((l) => l._id);
+
+      expect(await ids({})).toEqual([agentB, agentA]);
+      expect(await ids({ status: "new" })).toEqual([agentA]);
+      expect(await ids({ source: "import" })).toEqual([]);
+      expect((await ids({ search: "clinic" })).sort()).toEqual(
+        [agentA, agentB].sort(),
+      );
+      const exported = await admin.query(api.leads.exportLeadsCsv, {
+        service: "AI agents",
+      });
+      expect(exported.rowCount).toBe(2);
+    });
+
+    it("exports the details after the original columns", async () => {
+      const { admin } = await setup();
+      await admin.mutation(api.leads.createOrUpdateLead, {
+        name: "Bright Smile",
+        ...details,
+      });
+      const { csv } = await admin.query(api.leads.exportLeadsCsv, {});
+      expect(csv.split("\r\n")[1]).toMatch(
+        /,AI agents and chatbots,87,Dental clinic,https:\/\/brightsmile\.example,"12 Harbour Road, Dublin",No online booking,Saw your clinic only books by phone\.,email,maps,https:\/\/maps\.example\/brightsmile,Pat Example$/,
+      );
+    });
+
+    it("rejects details that are too long", async () => {
+      const { admin } = await setup();
+      await expect(
+        admin.mutation(api.leads.createOrUpdateLead, {
+          name: "Clinic",
+          reason: "x".repeat(5001),
+        }),
+      ).rejects.toThrow(/reason is too long/i);
+    });
+
+    it("rejects a fit score that is not a real number", async () => {
+      const { admin } = await setup();
+      await expect(
+        admin.mutation(api.leads.createOrUpdateLead, {
+          name: "Clinic",
+          fitScore: Number.NaN,
+        }),
+      ).rejects.toThrow(/fit score/i);
+    });
   });
 
   it("escapes CSV cells", () => {

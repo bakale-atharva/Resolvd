@@ -7,7 +7,11 @@ import { internalMutation, mutation, query } from "./_generated/server";
 import { leadsByStatus, syncLeadUpdate } from "./lib/aggregates";
 import { requireWorkspaceMember } from "./lib/auth";
 import { buildLeadSearchText, csvCell, upsertLead } from "./lib/leads";
-import { leadSourceValidator, leadStatusValidator } from "./schema";
+import {
+  leadDetailFields,
+  leadSourceValidator,
+  leadStatusValidator,
+} from "./schema";
 
 /** Max rows a single CSV export returns (search mode is capped lower by Convex). */
 export const MAX_EXPORT_ROWS = 5000;
@@ -19,12 +23,14 @@ const sortOrderValidator = v.union(v.literal("asc"), v.literal("desc"));
 const leadFilterArgs = {
   status: v.optional(leadStatusValidator),
   source: v.optional(leadSourceValidator),
+  service: v.optional(v.string()),
   search: v.optional(v.string()),
 };
 
 type LeadFilters = {
   status?: Doc<"leads">["status"];
   source?: Doc<"leads">["source"];
+  service?: string;
   search?: string;
 };
 
@@ -45,8 +51,24 @@ function buildLeadsQuery(
       let sq = q.search("searchText", search).eq("workspaceId", workspaceId);
       if (filters.status) sq = sq.eq("status", filters.status);
       if (filters.source) sq = sq.eq("source", filters.source);
+      if (filters.service) sq = sq.eq("service", filters.service);
       return sq;
     });
+  }
+
+  if (filters.service) {
+    const byService = ctx.db
+      .query("leads")
+      .withIndex("by_workspaceId_and_service_and_createdAt", (q) =>
+        q.eq("workspaceId", workspaceId).eq("service", filters.service),
+      )
+      .order(order);
+    const withStatus = filters.status
+      ? byService.filter((q) => q.eq(q.field("status"), filters.status!))
+      : byService;
+    return filters.source
+      ? withStatus.filter((q) => q.eq(q.field("source"), filters.source!))
+      : withStatus;
   }
 
   const indexed = filters.status
@@ -98,7 +120,7 @@ export const getLeadCounts = query({
 
 /**
  * Paginated lead list for the active workspace with optional status, source,
- * and free-text search filters. Sorted by `createdAt` (`desc` by default)
+ * service, and free-text search filters. Sorted by `createdAt` (`desc` by default)
  * unless a search term is given, in which case results are relevance-ordered.
  */
 export const listLeads = query({
@@ -128,13 +150,16 @@ export const createOrUpdateLead = mutation({
     email: v.optional(v.string()),
     phone: v.optional(v.string()),
     notes: v.optional(v.string()),
+    ...leadDetailFields,
   },
   handler: async (ctx, args) => {
     const { workspace } = await requireWorkspaceMember(ctx);
 
-    const name = args.name?.trim();
-    const email = args.email?.trim();
-    const phone = args.phone?.trim();
+    const { name: rawName, email: rawEmail, phone: rawPhone, notes: rawNotes, ...details } =
+      args;
+    const name = rawName?.trim();
+    const email = rawEmail?.trim();
+    const phone = rawPhone?.trim();
     if (!name && !email && !phone) {
       throw new ConvexError("Please provide at least one contact field");
     }
@@ -144,7 +169,7 @@ export const createOrUpdateLead = mutation({
     if ((name?.length ?? 0) > 200 || (email?.length ?? 0) > 320 || (phone?.length ?? 0) > 50) {
       throw new ConvexError("Contact field is too long");
     }
-    const notes = args.notes?.trim();
+    const notes = rawNotes?.trim();
     if (notes && notes.length > 5000) {
       throw new ConvexError("Notes must be 5000 characters or fewer");
     }
@@ -153,6 +178,7 @@ export const createOrUpdateLead = mutation({
       workspaceId: workspace._id,
       source: "manual",
       contact: { name, email, phone },
+      details,
       ...(notes ? { notes } : {}),
     });
   },
@@ -189,6 +215,17 @@ const CSV_HEADER = [
   "Updated At",
   "Lead ID",
   "Conversation ID",
+  "Service",
+  "Fit Score",
+  "Category",
+  "Website",
+  "Address",
+  "Reason",
+  "First Line",
+  "Contact Route",
+  "Found On",
+  "Post URL",
+  "Author",
 ];
 
 /**
@@ -220,6 +257,17 @@ export const exportLeadsCsv = query({
           csvCell(new Date(lead.updatedAt).toISOString()),
           csvCell(lead._id),
           csvCell(lead.conversationId),
+          csvCell(lead.service),
+          csvCell(lead.fitScore),
+          csvCell(lead.category),
+          csvCell(lead.website),
+          csvCell(lead.address),
+          csvCell(lead.reason),
+          csvCell(lead.firstLine),
+          csvCell(lead.contactRoute),
+          csvCell(lead.foundOn),
+          csvCell(lead.postUrl),
+          csvCell(lead.author),
         ].join(","),
       );
     }
