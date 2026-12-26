@@ -5,9 +5,7 @@ import { useRef, type ReactNode } from "react";
 import { formatDay } from "@/components/datamatics/format";
 import { SignalFlash } from "@/components/datamatics/SignalFlash";
 import { SkeletonRows } from "@/components/datamatics/Skeleton";
-import { StateFrame } from "@/components/datamatics/StateFrame";
 import {
-  GUTTER,
   ROW_ACTION,
   ROW_MUTED,
   TABLE,
@@ -15,9 +13,13 @@ import {
   TABLE_ROW,
 } from "@/components/datamatics/styles";
 import { useRowKeys } from "@/components/datamatics/useRowKeys";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { leadTitle, type Lead } from "./leadMeta";
+import {
+  LeadsEmpty,
+  LeadsFooter,
+  type PaginationStatus,
+} from "./LeadsListParts";
 import { StatusSelect } from "./StatusSelect";
 
 const COLUMNS =
@@ -27,11 +29,7 @@ const FROM_WIDE = "hidden @5xl/main:block";
 
 interface LeadsTableProps {
   leads: Lead[];
-  paginationStatus:
-    | "LoadingFirstPage"
-    | "CanLoadMore"
-    | "LoadingMore"
-    | "Exhausted";
+  paginationStatus: PaginationStatus;
   onLoadMore: () => void;
   onOpen: (lead: Lead) => void;
   order: "asc" | "desc";
@@ -72,19 +70,7 @@ export function LeadsTable({
   }
 
   if (leads.length === 0) {
-    return (
-      <div className={cn("py-8", GUTTER)}>
-        <StateFrame
-          title={hasActiveFilters ? "No leads match these filters" : "No leads yet"}
-          body={
-            hasActiveFilters
-              ? "Clear a filter or try a different search."
-              : "Leads appear when visitors share their details in the chat widget. You can also add one yourself or import a CSV file."
-          }
-          action={emptyActions}
-        />
-      </div>
-    );
+    return <LeadsEmpty hasActiveFilters={hasActiveFilters} actions={emptyActions} />;
   }
 
   const SortIcon = order === "desc" ? ArrowDown : ArrowUp;
@@ -173,28 +159,11 @@ export function LeadsTable({
         ))}
       </div>
 
-      <div
-        className={cn(
-          "data flex min-h-14 items-center justify-between gap-4 text-[12px] text-muted-foreground",
-          GUTTER,
-        )}
-      >
-        <span>
-          {leads.length} shown
-          <span className="pointer-coarse:hidden"> · J / K to move, Enter to open</span>
-        </span>
-        {paginationStatus !== "Exhausted" && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onLoadMore}
-            disabled={paginationStatus === "LoadingMore"}
-            className="font-sans tracking-normal text-foreground"
-          >
-            {paginationStatus === "LoadingMore" ? "Loading more" : "Load more"}
-          </Button>
-        )}
-      </div>
+      <LeadsFooter
+        shown={leads.length}
+        paginationStatus={paginationStatus}
+        onLoadMore={onLoadMore}
+      />
     </div>
   );
 }

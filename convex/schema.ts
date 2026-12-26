@@ -26,6 +26,32 @@ export const leadStatusValidator = v.union(
   v.literal("closed"),
 );
 
+/** Outreach steps, each stored as the time it was marked done. */
+const outreachStepFields = {
+  emailSent: v.optional(v.number()),
+  dmSent: v.optional(v.number()),
+  firstFollowUp: v.optional(v.number()),
+  secondFollowUp: v.optional(v.number()),
+  replied: v.optional(v.number()),
+  callBooked: v.optional(v.number()),
+};
+
+export const outreachStepValidator = v.union(
+  v.literal("emailSent"),
+  v.literal("dmSent"),
+  v.literal("firstFollowUp"),
+  v.literal("secondFollowUp"),
+  v.literal("replied"),
+  v.literal("callBooked"),
+);
+
+export const leadOutcomeValidator = v.union(
+  v.literal("interested"),
+  v.literal("not_now"),
+  v.literal("not_interested"),
+  v.literal("won"),
+);
+
 /** Prospecting details a lead can carry, mostly filled by CSV import. */
 export const leadDetailFields = {
   service: v.optional(v.string()),
@@ -158,6 +184,24 @@ export default defineSchema({
     status: leadStatusValidator,
     notes: v.optional(v.string()),
     ...leadDetailFields,
+    outreach: v.optional(v.object(outreachStepFields)),
+    // A calendar day (YYYY-MM-DD), so it is the same day in every time zone.
+    nextFollowUp: v.optional(v.string()),
+    outcome: v.optional(leadOutcomeValidator),
+    analysis: v.optional(
+      v.object({
+        fit: v.union(
+          v.literal("strong"),
+          v.literal("possible"),
+          v.literal("weak"),
+        ),
+        summary: v.string(),
+        angle: v.string(),
+        nextStep: v.string(),
+        model: v.string(),
+        createdAt: v.number(),
+      }),
+    ),
     // Lowercased blob powering full-text lead search (see buildLeadSearchText).
     searchText: v.optional(v.string()),
     createdAt: v.number(),

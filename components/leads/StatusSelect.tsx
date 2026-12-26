@@ -6,6 +6,7 @@ import { useState } from "react";
 import { StageGauge } from "@/components/datamatics/StageGauge";
 import { api } from "@/convex/_generated/api";
 import { cn } from "@/lib/utils";
+import { patchCachedLead } from "./cachedLeads";
 import {
   LEAD_STATUSES,
   leadTitle,
@@ -28,18 +29,7 @@ export function StatusSelect({
   const updateStatus = useMutation(
     api.leads.updateLeadStatus,
   ).withOptimisticUpdate((store, args) => {
-    // Patch every cached page so the mark changes at once.
-    for (const { args: queryArgs, value } of store.getAllQueries(
-      api.leads.listLeads,
-    )) {
-      if (!value) continue;
-      store.setQuery(api.leads.listLeads, queryArgs, {
-        ...value,
-        page: value.page.map((l) =>
-          l._id === args.leadId ? { ...l, status: args.status } : l,
-        ),
-      });
-    }
+    patchCachedLead(store, args.leadId, (l) => ({ ...l, status: args.status }));
   });
 
   async function change(status: LeadStatus) {

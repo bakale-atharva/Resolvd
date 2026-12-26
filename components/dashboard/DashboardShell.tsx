@@ -6,13 +6,14 @@ import {
   useAuth,
   useUser,
 } from "@clerk/nextjs";
-import { useQuery } from "convex/react";
+import { useConvexAuth, useQuery } from "convex/react";
 import { Menu, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { ResolvdLogo } from "@/components/brand/ResolvdLogo";
 import { Overlay } from "@/components/datamatics/Overlay";
+import { PageSkeleton } from "@/components/datamatics/Skeleton";
 import { ThemeToggle } from "@/components/datamatics/ThemeToggle";
 import { api } from "@/convex/_generated/api";
 import { cn } from "@/lib/utils";
@@ -27,7 +28,12 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const [commandOpen, setCommandOpen] = useState(false);
   const { orgRole } = useAuth();
   const { user } = useUser();
-  const currentWorkspace = useQuery(api.workspaces.getCurrentWorkspace);
+  // Queries sent before Convex has the sign-in are refused and break the page.
+  const { isAuthenticated } = useConvexAuth();
+  const currentWorkspace = useQuery(
+    api.workspaces.getCurrentWorkspace,
+    isAuthenticated ? {} : "skip",
+  );
 
   const effectiveRole =
     currentWorkspace?.role ??
@@ -199,7 +205,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           </div>
         </div>
         <main className="@container/main min-h-0 flex-1 overflow-y-auto">
-          {children}
+          {isAuthenticated ? children : <PageSkeleton />}
         </main>
       </div>
     </div>

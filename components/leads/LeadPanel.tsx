@@ -11,11 +11,14 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
 import {
   leadTitle,
+  OUTREACH_STEPS,
   sourceLabel,
   webHref,
   type Lead,
 } from "./leadMeta";
+import { LeadAnalysis } from "./LeadAnalysis";
 import { StatusSelect } from "./StatusSelect";
+import { FollowUpInput, OutcomeSelect, StepToggle } from "./TrackingControls";
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -171,6 +174,30 @@ export function LeadPanel({
               lead={lead}
               onChanged={(status) => onChange({ ...lead, status })}
             />
+          </Detail>
+          <Detail label="Analysis">
+            <LeadAnalysis lead={lead} />
+          </Detail>
+          <Detail label="Outreach">
+            <ul>
+              {OUTREACH_STEPS.map((step) => (
+                <li key={step.value} className="flex items-center justify-between gap-4">
+                  {step.label}
+                  <StepToggle
+                    lead={lead}
+                    step={step.value}
+                    onChange={onChange}
+                    className="min-w-20"
+                  />
+                </li>
+              ))}
+            </ul>
+          </Detail>
+          <Detail label="Next follow-up">
+            <FollowUpInput lead={lead} onChange={onChange} />
+          </Detail>
+          <Detail label="Outcome">
+            <OutcomeSelect lead={lead} onChange={onChange} />
           </Detail>
           {lead.reason && <Detail label="Reason">{lead.reason}</Detail>}
           {lead.firstLine && (

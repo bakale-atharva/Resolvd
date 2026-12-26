@@ -33,13 +33,10 @@ const MODEL_OPTIONS = [
     label: "NVIDIA Nemotron 3.5 Lightning (Free)",
   },
   {
-    value: "nvidia/nemotron-3-ultra-550b-a55b:free",
-    label: "NVIDIA Nemotron 3 Ultra (Free)",
+    value: "nvidia/nemotron-3.5-super-vl:free",
+    label: "NVIDIA Nemotron 3.5 Super (Free)",
   },
-  {
-    value: "baidu/ernie-5.5-flash-preview:free",
-    label: "Baidu ERNIE 5.5 Flash (Free)",
-  },
+  { value: "recursive/flint-v1.1:free", label: "Recursive Flint 1.1 (Free)" },
 ];
 
 export default function DashboardPage() {
