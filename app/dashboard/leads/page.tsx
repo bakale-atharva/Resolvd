@@ -2,10 +2,12 @@
 
 import { useConvex, usePaginatedQuery, useQuery } from "convex/react";
 import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { ActivityBand } from "@/components/datamatics/ActivityBand";
 import { padCount } from "@/components/datamatics/format";
 import { PageHeader } from "@/components/datamatics/PageHeader";
+import { Segmented } from "@/components/datamatics/Segmented";
 import { PageSkeleton } from "@/components/datamatics/Skeleton";
 import { StateFrame } from "@/components/datamatics/StateFrame";
 import { GUTTER, INPUT, SELECT } from "@/components/datamatics/styles";
@@ -13,6 +15,7 @@ import { AddLeadPanel } from "@/components/leads/AddLeadPanel";
 import { ImportLeadsDialog } from "@/components/leads/ImportLeadsDialog";
 import { LeadPanel } from "@/components/leads/LeadPanel";
 import { LeadsTable } from "@/components/leads/LeadsTable";
+import { TrackerTable } from "@/components/leads/TrackerTable";
 import {
   LEAD_SOURCES,
   type Lead,
@@ -42,6 +45,17 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
 }
 
 export default function LeadsPage() {
+  // useSearchParams requires a Suspense boundary for static rendering.
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <LeadsPageContent />
+    </Suspense>
+  );
+}
+
+function LeadsPageContent() {
+  // In the address, so a reload or a bookmark opens the same view.
+  const view = useSearchParams().get("view") === "tracker" ? "tracker" : "list";
   const convex = useConvex();
   const currentWorkspace = useQuery(api.workspaces.getCurrentWorkspace);
   const hasWorkspace = Boolean(currentWorkspace?.workspace);
@@ -135,6 +149,25 @@ export default function LeadsPage() {
   // matches the filter. The panel then keeps showing the last known copy.
   const openLead =
     opened && (results.find((lead) => lead._id === opened._id) ?? opened);
+  const tableProps = {
+    leads: results,
+    paginationStatus: status,
+    onLoadMore: () => loadMore(50),
+    onOpen: setOpened,
+    hasActiveFilters,
+    emptyActions: hasActiveFilters ? (
+      <Button variant="outline" onClick={clearFilters}>
+        Clear filters
+      </Button>
+    ) : (
+      <>
+        <Button onClick={() => setAddOpen(true)}>Add lead</Button>
+        <Button variant="outline" onClick={() => setImportOpen(true)}>
+          Import CSV
+        </Button>
+      </>
+    ),
+  };
 
   return (
     <>
@@ -202,6 +235,22 @@ export default function LeadsPage() {
           GUTTER,
         )}
       >
+        <Segmented
+          label="View"
+          name="leads-view"
+          value={view}
+          options={[
+            { value: "list", label: "List" },
+            { value: "tracker", label: "Tracker" },
+          ]}
+          onChange={(next) =>
+            window.history.replaceState(
+              null,
+              "",
+              next === "tracker" ? "?view=tracker" : window.location.pathname,
+            )
+          }
+        />
         <input
           type="search"
           value={searchInput}
@@ -263,30 +312,16 @@ export default function LeadsPage() {
         </div>
       )}
 
-      <LeadsTable
-        leads={results}
-        paginationStatus={status}
-        onLoadMore={() => loadMore(50)}
-        onOpen={setOpened}
-        order={order}
-        onToggleOrder={() => setOrder((o) => (o === "desc" ? "asc" : "desc"))}
-        isSearching={Boolean(search)}
-        hasActiveFilters={hasActiveFilters}
-        emptyActions={
-          hasActiveFilters ? (
-            <Button variant="outline" onClick={clearFilters}>
-              Clear filters
-            </Button>
-          ) : (
-            <>
-              <Button onClick={() => setAddOpen(true)}>Add lead</Button>
-              <Button variant="outline" onClick={() => setImportOpen(true)}>
-                Import CSV
-              </Button>
-            </>
-          )
-        }
-      />
+      {view === "tracker" ? (
+        <TrackerTable {...tableProps} />
+      ) : (
+        <LeadsTable
+          {...tableProps}
+          order={order}
+          onToggleOrder={() => setOrder((o) => (o === "desc" ? "asc" : "desc"))}
+          isSearching={Boolean(search)}
+        />
+      )}
 
       <LeadPanel
         lead={openLead}

@@ -157,7 +157,7 @@ describe("Lead Management Pipeline (Phase 5A)", () => {
     expect(exported.truncated).toBe(false);
     const lines = exported.csv.split("\r\n");
     expect(lines[0]).toBe(
-      "Name,Email,Phone,Status,Source,Notes,Created At,Updated At,Lead ID,Conversation ID,Service,Fit Score,Category,Website,Address,Reason,First Line,Contact Route,Found On,Post URL,Author",
+      "Name,Email,Phone,Status,Source,Notes,Created At,Updated At,Lead ID,Conversation ID,Service,Fit Score,Category,Website,Address,Reason,First Line,Contact Route,Found On,Post URL,Author,Email Sent,DM Sent,First Follow-up,Second Follow-up,Replied,Call Booked,Next Follow-up,Outcome",
     );
     expect(lines[1]).toContain("David Buyer,david@buyer.io");
     // Leading "+" is neutralised against formula injection
@@ -363,7 +363,7 @@ describe("Lead Management Pipeline (Phase 5A)", () => {
       });
       const { csv } = await admin.query(api.leads.exportLeadsCsv, {});
       expect(csv.split("\r\n")[1]).toMatch(
-        /,AI agents and chatbots,87,Dental clinic,https:\/\/brightsmile\.example,"12 Harbour Road, Dublin",No online booking,Saw your clinic only books by phone\.,email,maps,https:\/\/maps\.example\/brightsmile,Pat Example$/,
+        /,AI agents and chatbots,87,Dental clinic,https:\/\/brightsmile\.example,"12 Harbour Road, Dublin",No online booking,Saw your clinic only books by phone\.,email,maps,https:\/\/maps\.example\/brightsmile,Pat Example,{8}$/,
       );
     });
 
@@ -552,6 +552,173 @@ describe("Lead Management Pipeline (Phase 5A)", () => {
       ).rejects.toThrow(/Lead not found/);
       await admin.mutation(api.leads.updateLeadNotes, { leadId, notes: "" });
       expect(await notes()).toBeUndefined();
+    });
+  });
+
+  describe("outreach tracker", () => {
+    async function setup() {
+      const t = createTestHarness();
+      const admin = t.withIdentity(asOrgUser("user_admin", "org_outreach"));
+      const other = t.withIdentity(asOrgUser("user_other", "org_other"));
+      await admin.mutation(api.workspaces.provisionWorkspace, { name: "Mine" });
+      await other.mutation(api.workspaces.provisionWorkspace, { name: "Other" });
+      const leadId = await admin.mutation(api.leads.createOrUpdateLead, {
+        name: "Clinic",
+        email: "hi@clinic.example",
+      });
+      const lead = async () =>
+        (await admin.query(api.leads.listLeads, { paginationOpts: firstPage }))
+          .page[0];
+      return { t, admin, other, leadId, lead };
+    }
+
+    it("dates each step on its own and keeps the first date", async () => {
+      const { admin, leadId, lead } = await setup();
+      const mark = (step: "emailSent" | "dmSent") =>
+        admin.mutation(api.leads.setOutreachStep, { leadId, step, done: true });
+
+      const before = Date.now();
+      await mark("emailSent");
+      const emailSent = (await lead()).outreach?.emailSent;
+      expect(emailSent).toBeGreaterThanOrEqual(before);
+
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await mark("dmSent");
+      await mark("emailSent");
+      const { outreach } = await lead();
+      expect(outreach?.emailSent).toBe(emailSent);
+      expect(outreach?.dmSent).toBeGreaterThan(emailSent!);
+    });
+
+    it("clears one step and leaves the others", async () => {
+      const { admin, leadId, lead } = await setup();
+      for (const step of ["emailSent", "firstFollowUp"] as const) {
+        await admin.mutation(api.leads.setOutreachStep, { leadId, step, done: true });
+      }
+      await admin.mutation(api.leads.setOutreachStep, {
+        leadId,
+        step: "firstFollowUp",
+        done: false,
+      });
+      expect(Object.keys((await lead()).outreach ?? {})).toEqual(["emailSent"]);
+    });
+
+    it("moves a new lead to contacted, counts included", async () => {
+      const { admin, leadId, lead } = await setup();
+      await admin.mutation(api.leads.setOutreachStep, {
+        leadId,
+        step: "dmSent",
+        done: true,
+      });
+      expect((await lead()).status).toBe("contacted");
+      expect(await admin.query(api.leads.getLeadCounts, {})).toMatchObject({
+        new: 0,
+        contacted: 1,
+      });
+    });
+
+    it("does not reopen a closed lead", async () => {
+      const { admin, leadId, lead } = await setup();
+      await admin.mutation(api.leads.updateLeadStatus, { leadId, status: "closed" });
+      await admin.mutation(api.leads.setOutreachStep, {
+        leadId,
+        step: "replied",
+        done: true,
+      });
+      expect((await lead()).status).toBe("closed");
+    });
+
+    it("sets and clears the next follow-up and the outcome separately", async () => {
+      const { admin, leadId, lead } = await setup();
+      await admin.mutation(api.leads.updateLeadTracking, {
+        leadId,
+        nextFollowUp: "2027-01-04",
+      });
+      await admin.mutation(api.leads.updateLeadTracking, {
+        leadId,
+        outcome: "interested",
+      });
+      expect(await lead()).toMatchObject({
+        nextFollowUp: "2027-01-04",
+        outcome: "interested",
+      });
+      await admin.mutation(api.leads.updateLeadTracking, {
+        leadId,
+        nextFollowUp: null,
+      });
+      const cleared = await lead();
+      expect(cleared.nextFollowUp).toBeUndefined();
+      expect(cleared.outcome).toBe("interested");
+    });
+
+    it("rejects a follow-up date that does not exist", async () => {
+      const { admin, leadId } = await setup();
+      for (const nextFollowUp of ["tomorrow", "2027-02-30", "2027-13-01"]) {
+        await expect(
+          admin.mutation(api.leads.updateLeadTracking, { leadId, nextFollowUp }),
+        ).rejects.toThrow(/valid date/);
+      }
+    });
+
+    it("keeps the tracking when the lead is imported again", async () => {
+      const { admin, leadId, lead } = await setup();
+      await admin.mutation(api.leads.setOutreachStep, {
+        leadId,
+        step: "emailSent",
+        done: true,
+      });
+      await admin.mutation(api.leads.updateLeadTracking, {
+        leadId,
+        nextFollowUp: "2027-01-04",
+        outcome: "not_now",
+      });
+      const { outreach } = await lead();
+      await admin.mutation(api.leads.importLeads, {
+        rows: [{ email: "hi@clinic.example", service: "AI agents" }],
+      });
+      expect(await lead()).toMatchObject({
+        outreach,
+        nextFollowUp: "2027-01-04",
+        outcome: "not_now",
+        service: "AI agents",
+      });
+    });
+
+    it("is closed to other workspaces and signed-out callers", async () => {
+      const { t, other, leadId, lead } = await setup();
+      const step = { leadId, step: "emailSent", done: true } as const;
+      const tracking = { leadId, outcome: "won" } as const;
+      await expect(
+        other.mutation(api.leads.setOutreachStep, step),
+      ).rejects.toThrow(/Lead not found/);
+      await expect(
+        other.mutation(api.leads.updateLeadTracking, tracking),
+      ).rejects.toThrow(/Lead not found/);
+      await expect(t.mutation(api.leads.setOutreachStep, step)).rejects.toThrow();
+      await expect(
+        t.mutation(api.leads.updateLeadTracking, tracking),
+      ).rejects.toThrow();
+      expect((await lead()).outreach).toBeUndefined();
+      expect((await lead()).outcome).toBeUndefined();
+    });
+
+    it("exports the tracking after the other columns", async () => {
+      const { admin, leadId, lead } = await setup();
+      await admin.mutation(api.leads.setOutreachStep, {
+        leadId,
+        step: "dmSent",
+        done: true,
+      });
+      await admin.mutation(api.leads.updateLeadTracking, {
+        leadId,
+        nextFollowUp: "2027-01-04",
+        outcome: "interested",
+      });
+      const sent = new Date((await lead()).outreach!.dmSent!).toISOString();
+      const { csv } = await admin.query(api.leads.exportLeadsCsv, {});
+      expect(
+        csv.split("\r\n")[1].endsWith(`,,${sent},,,,,2027-01-04,interested`),
+      ).toBe(true);
     });
   });
 

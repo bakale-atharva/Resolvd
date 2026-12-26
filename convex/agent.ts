@@ -3,6 +3,7 @@ import { Agent } from "@convex-dev/agent";
 import { v } from "convex/values";
 import { components, internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
+import { withFallback } from "./lib/aiModels";
 import { rag, workspaceNamespace, type RagSourceType } from "./rag";
 import { isFreeOpenRouterModel } from "./workspaces";
 
@@ -19,6 +20,8 @@ export interface SupportCitation {
 }
 
 const FREE_MODEL_ROUTER = "openrouter/free";
+/** Used when even the router has no model to offer. */
+const LAST_RESORT_MODEL = "nvidia/nemotron-3.5-lightning:free";
 
 /**
  * Hard guarantee that only free OpenRouter models are ever called, regardless
@@ -31,17 +34,29 @@ export function resolveFreeModel(modelId: string | undefined): string {
   return trimmed && isFreeOpenRouterModel(trimmed) ? trimmed : FREE_MODEL_ROUTER;
 }
 
+/** The chosen free model, backed up by other free ones when it fails. */
+export function freeLanguageModel(modelId: string | undefined) {
+  const chosen = resolveFreeModel(modelId);
+  const router = withFallback(
+    openrouter.chat(FREE_MODEL_ROUTER),
+    openrouter.chat(LAST_RESORT_MODEL),
+  );
+  return chosen === FREE_MODEL_ROUTER
+    ? router
+    : withFallback(openrouter.chat(chosen), router);
+}
+
 export function createSupportAgent(modelId: string, instructions?: string) {
   return new Agent(components.agent, {
     name: "Resolvd Support",
-    languageModel: openrouter.chat(resolveFreeModel(modelId)),
+    languageModel: freeLanguageModel(modelId),
     instructions:
       instructions ??
       "You are Resolvd Support, a helpful, concise, and accurate customer support assistant.",
   });
 }
 
-function buildSystemInstructions(params: {
+export function buildSystemInstructions(params: {
   workspaceName: string;
   customPrompt?: string;
   contextBlocks: string[];
@@ -58,7 +73,13 @@ function buildSystemInstructions(params: {
   ].join("\n- ");
 
   if (params.contextBlocks.length === 0) {
-    return `${basePrompt}\n\nGuidelines:\n- ${groundingRules}\n\nKnowledge Base Context:\n(No matching knowledge base articles or documents were found for this query.)`;
+    // Free models guess freely unless this is spelled out.
+    return `${basePrompt}
+
+You have no information about ${params.workspaceName} beyond what is written above, because no knowledge base articles were found for this question. You must follow these rules:
+- Do not give any other product facts, steps, code, links or prices, even if you think you know them or an earlier reply in this conversation gave them.
+- When the question needs more than that, say in one or two sentences that you don't have that information and offer to connect them with a human teammate.
+- You may still greet the customer, thank them, or ask what they need.`;
   }
 
   return `${basePrompt}\n\nGuidelines:\n- ${groundingRules}\n\nKnowledge Base Context:\n${params.contextBlocks.join("\n\n---\n\n")}`;
@@ -85,11 +106,18 @@ export const generateSupportReply = internalAction({
       return null;
     }
 
-    const searchResult = await rag.search(ctx, {
-      namespace: workspaceNamespace(args.workspaceId),
-      query: args.prompt,
-      limit: 5,
-    });
+    // Without a working search the visitor still gets a reply: the prompt then
+    // tells the model not to guess and to offer a person instead.
+    const searchResult = await rag
+      .search(ctx, {
+        namespace: workspaceNamespace(args.workspaceId),
+        query: args.prompt,
+        limit: 5,
+      })
+      .catch((error: unknown) => {
+        console.error("Knowledge base search failed:", error);
+        return { entries: [], results: [] };
+      });
 
     const entriesById = new Map(
       searchResult.entries.map((entry) => [entry.entryId, entry]),

@@ -16,6 +16,8 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   visitorSessionStart: { kind: "token bucket", rate: 30, period: MINUTE, capacity: 15 },
   // Dashboard: KB writes per workspace (key: workspaceId).
   kbWrite: { kind: "token bucket", rate: 30, period: MINUTE, capacity: 10 },
+  // Dashboard: AI lead analyses per workspace (key: workspaceId).
+  leadAnalysis: { kind: "token bucket", rate: 20, period: MINUTE, capacity: 10 },
   // Dashboard: crawl jobs per workspace (key: workspaceId).
   crawlStart: { kind: "fixed window", rate: 10, period: HOUR },
 });

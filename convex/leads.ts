@@ -15,8 +15,10 @@ import {
 import { buildLeadSearchText, csvCell, normalizeLeadContact, upsertLead } from "./lib/leads";
 import {
   leadDetailFields,
+  leadOutcomeValidator,
   leadSourceValidator,
   leadStatusValidator,
+  outreachStepValidator,
 } from "./schema";
 
 /** Max rows a single CSV export returns (search mode is capped lower by Convex). */
@@ -303,6 +305,71 @@ export const updateLeadStatus = mutation({
   },
 });
 
+/**
+ * Marks an outreach step done now, or clears it. A step already done keeps its
+ * date. Marking any step on a `new` lead moves it to `contacted`.
+ */
+export const setOutreachStep = mutation({
+  args: {
+    leadId: v.id("leads"),
+    step: outreachStepValidator,
+    done: v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    const { workspace } = await requireWorkspaceMember(ctx);
+    const lead = await requireWorkspaceLead(ctx, workspace._id, args.leadId);
+    if ((lead.outreach?.[args.step] !== undefined) === args.done) return null;
+
+    const now = Date.now();
+    await ctx.db.patch(lead._id, {
+      outreach: { ...lead.outreach, [args.step]: args.done ? now : undefined },
+      ...(args.done && lead.status === "new"
+        ? { status: "contacted" as const }
+        : {}),
+      updatedAt: now,
+    });
+    const updated = await ctx.db.get(lead._id);
+    if (updated) {
+      await syncLeadUpdate(ctx, lead, updated);
+    }
+    return null;
+  },
+});
+
+function isCalendarDay(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
+
+/** Sets a lead's next follow-up day or outcome; `null` clears a value. */
+export const updateLeadTracking = mutation({
+  args: {
+    leadId: v.id("leads"),
+    nextFollowUp: v.optional(v.union(v.string(), v.null())),
+    outcome: v.optional(v.union(leadOutcomeValidator, v.null())),
+  },
+  handler: async (ctx, { leadId, nextFollowUp, outcome }) => {
+    const { workspace } = await requireWorkspaceMember(ctx);
+    const lead = await requireWorkspaceLead(ctx, workspace._id, leadId);
+    if (nextFollowUp && !isCalendarDay(nextFollowUp)) {
+      throw new ConvexError("Please provide a valid date");
+    }
+    await ctx.db.patch(lead._id, {
+      ...(nextFollowUp !== undefined
+        ? { nextFollowUp: nextFollowUp || undefined }
+        : {}),
+      ...(outcome !== undefined ? { outcome: outcome ?? undefined } : {}),
+      updatedAt: Date.now(),
+    });
+    return null;
+  },
+});
+
+function csvDate(timestamp: number | undefined): string {
+  return csvCell(timestamp && new Date(timestamp).toISOString());
+}
+
 const CSV_HEADER = [
   "Name",
   "Email",
@@ -325,6 +392,14 @@ const CSV_HEADER = [
   "Found On",
   "Post URL",
   "Author",
+  "Email Sent",
+  "DM Sent",
+  "First Follow-up",
+  "Second Follow-up",
+  "Replied",
+  "Call Booked",
+  "Next Follow-up",
+  "Outcome",
 ];
 
 /**
@@ -367,6 +442,14 @@ export const exportLeadsCsv = query({
           csvCell(lead.foundOn),
           csvCell(lead.postUrl),
           csvCell(lead.author),
+          csvDate(lead.outreach?.emailSent),
+          csvDate(lead.outreach?.dmSent),
+          csvDate(lead.outreach?.firstFollowUp),
+          csvDate(lead.outreach?.secondFollowUp),
+          csvDate(lead.outreach?.replied),
+          csvDate(lead.outreach?.callBooked),
+          csvCell(lead.nextFollowUp),
+          csvCell(lead.outcome),
         ].join(","),
       );
     }
